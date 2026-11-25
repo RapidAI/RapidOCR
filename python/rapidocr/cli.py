@@ -7,6 +7,7 @@ from typing import List
 
 root_dir = Path(__file__).resolve().parent
 DEFAULT_CFG_PATH = root_dir / "config.yaml"
+TEST_IMG_URL = "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.1.0/resources/test_files/ch_en_num.jpg"
 REQUIRED_PACKAGE_FILES = [
     DEFAULT_CFG_PATH,
     root_dir / "default_models.yaml",
@@ -38,8 +39,7 @@ def check_install(ocr_engine, check_files: bool = True):
     if check_files:
         check_required_files()
 
-    img_url = "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.1.0/resources/test_files/ch_en_num.jpg"
-    result = ocr_engine(img_url)
+    result = ocr_engine(TEST_IMG_URL)
 
     if result.txts is None or result.txts[0] != "正品促销":
         raise ValueError("The installation is incorrect!")
