@@ -165,3 +165,52 @@ def test_list_supported_langs_includes_cls():
         "ch",
         "multi",
     ]
+
+
+def test_unsupported_task_names_the_field():
+    with pytest.raises(
+        ValueError, match="Unsupported cls for PP-OCRv6. Supported tasks: det, rec"
+    ):
+        route_to_model_key(TaskType.CLS, OCRVersion.PPOCRV6, "ch", ModelType.MOBILE)
+
+
+@pytest.mark.parametrize("model_type", [ModelType.MOBILE, ModelType.SERVER])
+def test_unsupported_model_type_names_the_field(model_type):
+    with pytest.raises(
+        ValueError,
+        match=(
+            f"Unsupported det.model_type='{model_type.value}' for PP-OCRv6. "
+            "Supported model types: tiny, small, medium"
+        ),
+    ):
+        route_to_model_key(TaskType.DET, OCRVersion.PPOCRV6, "ch", model_type)
+
+
+def test_unknown_version_names_the_field(monkeypatch):
+    import rapidocr.utils.model_resolver as resolver
+
+    monkeypatch.delitem(resolver.MODEL_ROUTES, OCRVersion.PPOCRV6.value)
+    with pytest.raises(
+        ValueError,
+        match=r"Unsupported ocr_version=PP-OCRv6 for det\. Supported versions: PP-OCR",
+    ):
+        route_to_model_key(TaskType.DET, OCRVersion.PPOCRV6, "ch", ModelType.MOBILE)
+
+
+def test_named_error_surfaces_through_get_model_url():
+    with pytest.raises(
+        ValueError,
+        match=(
+            "Unsupported det.model_type='mobile' for PP-OCRv6. "
+            "Supported model types: tiny, small, medium"
+        ),
+    ):
+        InferSession.get_model_url(
+            FileInfo(
+                engine_type=EngineType.ONNXRUNTIME,
+                ocr_version=OCRVersion.PPOCRV6,
+                task_type=TaskType.DET,
+                lang_type="ch",
+                model_type=ModelType.MOBILE,
+            )
+        )
