@@ -186,6 +186,8 @@ def select_model_info(spec: ModelSpec, registry: dict) -> dict:
 
 
 def _route_to_model_key(spec: ModelSpec) -> Optional[str]:
+    # Only non-enum config values can yield None here; unsupported enum
+    # combos now raise inside route_to_model_key.
     try:
         task_type = TaskType(spec.task)
         ocr_version = OCRVersion(spec.ocr_version)
