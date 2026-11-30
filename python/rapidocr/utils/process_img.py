@@ -135,8 +135,8 @@ def reduce_max_side(
     resize_h = int(h * ratio)
     resize_w = int(w * ratio)
 
-    resize_h = int(round(resize_h / 32) * 32)
-    resize_w = int(round(resize_w / 32) * 32)
+    resize_h = max(round(resize_h / 32), 1) * 32
+    resize_w = max(round(resize_w / 32), 1) * 32
 
     try:
         if int(resize_w) <= 0 or int(resize_h) <= 0:
@@ -165,8 +165,8 @@ def increase_min_side(
     resize_h = int(h * ratio)
     resize_w = int(w * ratio)
 
-    resize_h = int(round(resize_h / 32) * 32)
-    resize_w = int(round(resize_w / 32) * 32)
+    resize_h = max(round(resize_h / 32), 1) * 32
+    resize_w = max(round(resize_w / 32), 1) * 32
 
     try:
         if int(resize_w) <= 0 or int(resize_h) <= 0:
