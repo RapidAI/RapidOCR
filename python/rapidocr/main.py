@@ -15,7 +15,8 @@ from .cal_rec_boxes import CalRecBoxes
 from .ch_ppocr_cls import TextClassifier, TextClsOutput
 from .ch_ppocr_det import TextDetector, TextDetOutput
 from .ch_ppocr_rec import TextRecInput, TextRecognizer, TextRecOutput
-from .cli import check_install, check_required_files, generate_cfg
+from .cli import TEST_IMG_URL, check_install, check_required_files, generate_cfg
+from .utils.benchmark import format_report, get_env_info, run_benchmark
 from .utils.download_models import download_models
 from .utils.load_image import InputType, LoadImage
 from .utils.log import logger
@@ -463,6 +464,13 @@ def flatten_word_results(word_results):
     return flattened
 
 
+def positive_int(value: str) -> int:
+    number = int(value)
+    if number < 1:
+        raise argparse.ArgumentTypeError(f"must be >= 1, got {value}")
+    return number
+
+
 def parse_args(arg_list: Optional[List[str]] = None):
     parser = argparse.ArgumentParser()
     parser.add_argument("-img", "--img_path", type=str, default=None)
@@ -492,6 +500,28 @@ def parse_args(arg_list: Optional[List[str]] = None):
         "check", help="Check if it is installed correctly "
     )
     parser_check.set_defaults(func=check_install)
+
+    parser_bench = subparser.add_parser(
+        "benchmark", help="Measure OCR speed on this machine"
+    )
+    parser_bench.add_argument(
+        "--images",
+        nargs="+",
+        default=[TEST_IMG_URL],
+        help="Image files or URLs to time. Defaults to a sample image.",
+    )
+    parser_bench.add_argument(
+        "--warmup",
+        type=positive_int,
+        default=2,
+        help="Untimed runs per image; the first also loads the models (default: 2)",
+    )
+    parser_bench.add_argument(
+        "--runs",
+        type=positive_int,
+        default=10,
+        help="Timed runs per image (default: 10)",
+    )
 
     parser_download = subparser.add_parser("download_models", help="Download models")
     parser_download.add_argument("--config", type=str, default=None)
@@ -542,6 +572,14 @@ def main(arg_list: Optional[List[str]] = None):
 
     if args.command == "check":
         check_install(ocr_engine, check_files=False)
+        return
+
+    if args.command == "benchmark":
+        results = run_benchmark(
+            ocr_engine, args.images, warmup=args.warmup, runs=args.runs
+        )
+        env_info = get_env_info(ocr_engine.cfg)
+        print(format_report(results, env_info, warmup=args.warmup, runs=args.runs))
         return
 
     if args.img_path is None:
