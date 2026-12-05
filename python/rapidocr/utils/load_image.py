@@ -164,9 +164,21 @@ class LoadImage:
 
     @staticmethod
     def uint16_to_uint8(img: np.ndarray) -> np.ndarray:
-        """16-bit images (PIL mode I;16, cv2.IMREAD_UNCHANGED) can hold values
-        up to 65535, but the models expect 0-255. Scale by the image maximum,
-        so 12-bit data in a 16-bit container keeps its contrast."""
+        """Convert unsigned 16-bit images to 8-bit for OCR.
+
+        16-bit images (PIL mode I;16, cv2.IMREAD_UNCHANGED) can hold values
+        up to 65535, but the models expect 0-255. Values are scaled by the
+        image maximum, not by a fixed 65535, so 12-bit data in a 16-bit
+        container keeps its contrast. Full-range data maps exactly
+        (v * 257 -> v), but an image whose brightest pixel is below 65535 is
+        stretched: the result differs from cv2.imread(..., IMREAD_COLOR),
+        which keeps the high byte. Arrays already within 0-255 are only cast.
+
+        The maximum is taken over all channels, alpha included. If color and
+        alpha use different effective bit depths, both are scaled by that
+        single maximum; scale them separately before calling this helper if
+        that is not wanted.
+        """
         max_val = int(img.max()) if img.size else 0
         if max_val <= 255:
             return img.astype(np.uint8)
