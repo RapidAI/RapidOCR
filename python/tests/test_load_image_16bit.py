@@ -73,3 +73,49 @@ def test_uint16_with_8bit_values_is_unchanged():
     gray8 = _gray_ramp_8bit()
     loader = LoadImage()
     assert np.array_equal(loader(gray8.astype(np.uint16)), loader(gray8))
+
+
+def test_16bit_la_matches_8bit():
+    gray8 = np.array([[0, 128, 255], [64, 192, 32]], dtype=np.uint8)
+    alpha8 = np.array([[255, 128, 0], [64, 255, 200]], dtype=np.uint8)
+    la8 = np.stack([gray8, alpha8], axis=-1)
+    la16 = la8.astype(np.uint16) * 257
+
+    loader = LoadImage()
+    got = loader(la16)
+    assert got.dtype == np.uint8
+    assert np.array_equal(got, loader(la8))
+
+
+def test_16bit_rgba_matches_8bit():
+    rgba8 = np.array(
+        [[[10, 20, 30, 255], [200, 100, 50, 128]], [[0, 0, 0, 0], [255, 255, 255, 64]]],
+        dtype=np.uint8,
+    )
+    rgba16 = rgba8.astype(np.uint16) * 257
+
+    loader = LoadImage()
+    got = loader(rgba16)
+    assert got.dtype == np.uint8
+    assert np.array_equal(got, loader(rgba8))
+
+
+def test_16bit_low_contrast_gray_is_stretched_by_image_max():
+    gray16 = np.array([[20000, 35000, 50000]], dtype=np.uint16)
+    got = LoadImage()(gray16)
+
+    # 20000, 35000, 50000 scaled by 50000 -> 102, 179, 255.
+    # cv2.IMREAD_COLOR would keep the high byte: 78, 136, 195.
+    assert got.dtype == np.uint8
+    assert np.array_equal(got[0, :, 0], np.array([102, 179, 255], dtype=np.uint8))
+
+
+def test_16bit_alpha_uses_one_global_max_for_all_channels():
+    # Known limitation: color and alpha share one divisor. With full-range
+    # color and 12-bit alpha, alpha is scaled to 0-16 instead of 0-255.
+    la16 = np.array([[[0, 0], [32896, 2048], [65535, 4095]]], dtype=np.uint16)
+    got = LoadImage.uint16_to_uint8(la16)
+
+    assert got.dtype == np.uint8
+    assert np.array_equal(got[0, :, 0], np.array([0, 128, 255], dtype=np.uint8))
+    assert np.array_equal(got[0, :, 1], np.array([0, 8, 16], dtype=np.uint8))
