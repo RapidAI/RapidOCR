@@ -9,7 +9,7 @@ from typing import Any, Optional, Union
 import cv2
 import numpy as np
 import requests
-from PIL import Image, ImageOps, UnidentifiedImageError
+from PIL import Image, ImageOps
 
 from .utils import is_url
 
@@ -47,6 +47,7 @@ class RawMemoryImage:
 InputType = Union[
     str, np.ndarray, bytes, Path, Image.Image, MemoryImage, RawMemoryImage
 ]
+_NEEDS_RGB_TO_BGR_INPUTS = (str, Path, bytes, Image.Image)
 
 
 class LoadImage:
@@ -59,43 +60,29 @@ class LoadImage:
                 f"The img type {type(img)} does not in {InputType.__args__}"
             )
 
-        origin_img_type = type(img)
-        img = self.load_img(img)
-        img = self.convert_img(img, origin_img_type)
-        return img
+        needs_rgb_to_bgr = isinstance(img, _NEEDS_RGB_TO_BGR_INPUTS)
+        return self.convert_img(self.load_img(img), needs_rgb_to_bgr=needs_rgb_to_bgr)
 
     def load_img(self, img: InputType) -> np.ndarray:
         if isinstance(img, (str, Path)):
             if is_url(str(img)):
-                img = Image.open(requests.get(img, stream=True, timeout=60).raw)
+                source = requests.get(img, stream=True, timeout=60).raw
             else:
                 self.verify_exist(img)
-                img = Image.open(img)
-
-            img = self.exif_transpose(img)
-
-            try:
-                img = self.img_to_ndarray(img)
-            except UnidentifiedImageError as e:
-                raise LoadImageError(f"cannot identify image file {img}") from e
-            return img
+                source = img
+            return self._decode_image(source, f"cannot decode image file {img}")
 
         if isinstance(img, bytes):
-            img = self.exif_transpose(Image.open(BytesIO(img)))
-            img = self.img_to_ndarray(img)
-            return img
+            return self._decode_image(BytesIO(img), "cannot decode image from bytes")
 
         if isinstance(img, np.ndarray):
             return img
 
         if isinstance(img, Image.Image):
-            return self.img_to_ndarray(self.exif_transpose(img))
+            return self._decode_image(img, "cannot decode image from PIL.Image")
 
         if isinstance(img, MemoryImage):
-            try:
-                return self.load_memory_image(img)
-            except Exception as e:
-                raise LoadImageError("MemoryImage loading failed.") from e
+            return self.load_memory_image(img)
 
         if isinstance(img, RawMemoryImage):
             try:
@@ -104,6 +91,14 @@ class LoadImage:
                 raise LoadImageError(f"RawMemoryImage loading failed: {e}") from e
 
         raise LoadImageError(f"{type(img)} is not supported!")
+
+    def _decode_image(self, source: Any, label: str) -> np.ndarray:
+        """Decode a PIL-readable source into an RGB-ordered ndarray."""
+        try:
+            opened = source if isinstance(source, Image.Image) else Image.open(source)
+            return self.img_to_ndarray(self.exif_transpose(opened))
+        except Exception as e:
+            raise LoadImageError(f"{label}: {e}") from e
 
     @staticmethod
     def verify_exist(file_path: Union[str, Path]):
@@ -133,7 +128,14 @@ class LoadImage:
             img = img.convert("RGB")
         return np.array(img)
 
-    def convert_img(self, img: np.ndarray, origin_img_type: Any) -> np.ndarray:
+    def convert_img(
+        self, img: np.ndarray, needs_rgb_to_bgr: bool = False
+    ) -> np.ndarray:
+        if isinstance(needs_rgb_to_bgr, type):  # 兼容旧调用方传类型对象
+            needs_rgb_to_bgr = issubclass(
+                needs_rgb_to_bgr, (str, Path, bytes, Image.Image)
+            )
+
         if img.dtype.kind == "u" and img.dtype.itemsize == 2:
             img = self.uint16_to_uint8(img)
 
@@ -149,7 +151,7 @@ class LoadImage:
                 return self.cvt_two_to_three(img)
 
             if channel == 3:
-                if issubclass(origin_img_type, (str, Path, bytes, Image.Image)):
+                if needs_rgb_to_bgr:
                     return cv2.cvtColor(img, cv2.COLOR_RGB2BGR)
                 return img
 
@@ -236,10 +238,13 @@ class LoadImage:
 
     def load_memory_image(self, img: MemoryImage) -> np.ndarray:
         if img.address <= 0 or img.length <= 0:
-            raise LoadImageError("invalid memory address or length")
+            raise LoadImageError(
+                "MemoryImage loading failed: invalid memory address or length"
+            )
 
         encoded = string_at(img.address, img.length)
-        return self.convert_img(self.load_img(encoded), bytes)
+        decoded = self._decode_image(BytesIO(encoded), "MemoryImage loading failed")
+        return self.convert_img(decoded, needs_rgb_to_bgr=True)
 
     @staticmethod
     def load_raw_memory_image(img: RawMemoryImage) -> np.ndarray:

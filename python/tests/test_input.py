@@ -168,6 +168,30 @@ def test_input_memory_image_invalid_encoded_data():
         loader(MemoryImage(ctypes.addressof(buffer), len(encoded)))
 
 
+@pytest.mark.parametrize(
+    "input_kind,error",
+    [
+        ("path", "cannot decode image file"),
+        ("bytes", "cannot decode image from bytes"),
+        ("memory", "MemoryImage loading failed"),
+    ],
+)
+def test_invalid_image_raises_load_image_error(input_kind, error, tmp_path):
+    encoded = b"not an image"
+
+    if input_kind == "path":
+        img = tmp_path / "bad.png"
+        img.write_bytes(encoded)
+    elif input_kind == "bytes":
+        img = encoded
+    else:
+        buffer = ctypes.create_string_buffer(encoded)
+        img = MemoryImage(ctypes.addressof(buffer), len(encoded))
+
+    with pytest.raises(LoadImageError, match=error):
+        LoadImage()(img)
+
+
 def make_raw_memory_image(img, pixel_format, stride=None, bottom_up=False):
     height, width = img.shape[:2]
     row_bytes = img.shape[1] * (1 if img.ndim == 2 else img.shape[2])
@@ -225,9 +249,7 @@ def test_raw_memory_image_converts_to_bgr(pixel_format, source):
 
 def test_raw_memory_image_supports_gray_stride_and_bottom_up():
     gray = np.array([[10, 20], [30, 40]], dtype=np.uint8)
-    memory_img, buffer = make_raw_memory_image(
-        gray, "GRAY8", stride=4, bottom_up=True
-    )
+    memory_img, buffer = make_raw_memory_image(gray, "GRAY8", stride=4, bottom_up=True)
 
     result = LoadImage()(memory_img)
 
