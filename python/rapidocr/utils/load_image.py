@@ -4,7 +4,7 @@
 from ctypes import string_at
 from io import BytesIO
 from pathlib import Path
-from typing import Any, Optional, Union
+from typing import Any, Optional, Tuple, Union
 
 import cv2
 import numpy as np
@@ -188,53 +188,81 @@ class LoadImage:
         return (img // max_val).astype(np.uint8)
 
     @staticmethod
-    def cvt_two_to_three(img: np.ndarray) -> np.ndarray:
-        """gray + alpha → BGR"""
+    def cvt_two_to_three(
+        img: np.ndarray, bg_color: Optional[Tuple[int, int, int]] = None
+    ) -> np.ndarray:
+        """gray + alpha → BGR, composited on white by default (#782)."""
         if img.dtype != np.uint8:
             raise LoadImageError("Expected an 8-bit grayscale image with alpha")
+
         gray, alpha = cv2.split(img)
-        foreground = cv2.multiply(gray, alpha, scale=1 / 255)
-        blended = cv2.add(foreground, cv2.bitwise_not(alpha))
-        return cv2.cvtColor(blended, cv2.COLOR_GRAY2BGR)
+        rgb = cv2.cvtColor(gray, cv2.COLOR_GRAY2RGB)
+        chosen = LoadImage._normalize_bg_color(
+            (255, 255, 255) if bg_color is None else bg_color
+        )
+        return LoadImage._blend_alpha_to_bgr(rgb, alpha, chosen)
 
     @staticmethod
-    def cvt_four_to_three(img: np.ndarray) -> np.ndarray:
-        """自动调整背景颜色，以增强文字对比度"""
+    def cvt_four_to_three(
+        img: np.ndarray, bg_color: Optional[Tuple[int, int, int]] = None
+    ) -> np.ndarray:
+        """rgb + alpha → BGR; background comes from the most opaque pixels by default."""
+        if img.dtype != np.uint8:
+            raise LoadImageError("Expected an 8-bit RGBA image")
 
-        rgb = img[:, :, :3]  # shape (H, W, 3)
-        alpha = img[:, :, 3]  # shape (H, W)
+        rgb = img[:, :, :3]
+        alpha = img[:, :, 3]
+        chosen = LoadImage._normalize_bg_color(
+            LoadImage._pick_rgba_background(rgb, alpha)
+            if bg_color is None
+            else bg_color
+        )
+        return LoadImage._blend_alpha_to_bgr(rgb, alpha, chosen)
 
-        # 获取非透明区域的 RGB 像素
-        mask = alpha > 0
-        non_transparent_rgb = rgb[mask]  # shape (N, 3)
-        if non_transparent_rgb.size == 0:
-            # 全透明图像：默认用白色背景
-            bg_color = (255, 255, 255)
-        else:
-            # 使用加权灰度公式计算亮度均值
-            # luminance = 0.299*R + 0.587*G + 0.114*B
-            r, g, b = (
-                non_transparent_rgb[:, 0],
-                non_transparent_rgb[:, 1],
-                non_transparent_rgb[:, 2],
-            )
-            luminance = 0.299 * r + 0.587 * g + 0.114 * b
-            avg_luminance = np.mean(luminance)
+    @staticmethod
+    def _normalize_bg_color(bg_color: Tuple[int, int, int]) -> Tuple[int, int, int]:
+        try:
+            normalized = tuple(int(c) for c in bg_color)
+        except (TypeError, ValueError) as e:
+            raise LoadImageError("bg_color must be a 3-tuple of ints") from e
 
-            # 根据平均亮度选择高对比度背景
-            bg_color = (255, 255, 255) if avg_luminance < 128 else (0, 0, 0)
+        if len(normalized) != 3 or any(not 0 <= c <= 255 for c in normalized):
+            raise LoadImageError("bg_color must be a 3-tuple of ints in 0..255")
+        return normalized
 
-        # 构建背景图像
+    @staticmethod
+    def _pick_rgba_background(
+        rgb: np.ndarray, alpha: np.ndarray
+    ) -> Tuple[int, int, int]:
+        """Pick a contrasting background from the most opaque pixels.
+
+        Low-alpha halos must not decide the background: a bright, faint halo
+        would otherwise flip the whole image to black and erase dark text.
+        Fully transparent images keep a white background.
+        """
+        max_alpha = int(alpha.max()) if alpha.size else 0
+        if max_alpha == 0:
+            return (255, 255, 255)
+
+        pixels = rgb[alpha == max_alpha]
+        luminance = 0.299 * pixels[:, 0] + 0.587 * pixels[:, 1] + 0.114 * pixels[:, 2]
+        return (255, 255, 255) if luminance.mean() < 128 else (0, 0, 0)
+
+    @staticmethod
+    def _blend_alpha_to_bgr(
+        rgb: np.ndarray, alpha: np.ndarray, bg_color: Tuple[int, int, int]
+    ) -> np.ndarray:
+        """Composite RGB + alpha onto bg_color and return BGR.
+
+        Uses the uint8 arithmetic from #782: alpha weights the foreground and
+        the background keeps the remainder.
+        """
+        alpha3 = cv2.merge([alpha, alpha, alpha])
+        foreground = cv2.multiply(rgb, alpha3, scale=1 / 255)
         background = np.full_like(rgb, bg_color, dtype=np.uint8)
-
-        # 合成：前景 = rgb * (alpha/255), 背景 = bg * (1 - alpha/255)
-        alpha_norm = alpha.astype(np.float32) / 255.0
-        foreground_blend = rgb.astype(np.float32) * alpha_norm[..., None]
-        background_blend = background.astype(np.float32) * (1.0 - alpha_norm)[..., None]
-
-        blended = (foreground_blend + background_blend).astype(np.uint8)
-
-        return cv2.cvtColor(blended, cv2.COLOR_RGB2BGR)
+        background_foreground = cv2.multiply(background, alpha3, scale=1 / 255)
+        remainder = cv2.subtract(background, background_foreground)
+        return cv2.cvtColor(cv2.add(foreground, remainder), cv2.COLOR_RGB2BGR)
 
     def load_memory_image(self, img: MemoryImage) -> np.ndarray:
         if img.address <= 0 or img.length <= 0:
