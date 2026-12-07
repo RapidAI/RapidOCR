@@ -5,12 +5,12 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-
 from rapidocr import RapidOCR
 from rapidocr.inference_engine.base import FileInfo, InferSession
 from rapidocr.utils.parse_parameters import ParseParams
 from rapidocr.utils.typings import (
     EngineType,
+    InferencePrecisionHint,
     LangCls,
     LangDet,
     LangRec,
@@ -98,7 +98,8 @@ def test_default_openvino_engine_config(default_cfg):
     assert cfg.num_streams == -1
     assert cfg.enable_hyper_threading is None
     assert cfg.scheduling_core_type is None
-    assert cfg.inference_precision_hint is None
+    assert cfg.inference_precision_hint == InferencePrecisionHint.F32
+    assert cfg.inference_precision_hint.value == "f32"
 
 
 def test_default_other_engine_configs(default_cfg):

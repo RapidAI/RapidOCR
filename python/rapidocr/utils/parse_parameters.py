@@ -9,6 +9,7 @@ from omegaconf import DictConfig, OmegaConf
 
 from .typings import (
     EngineType,
+    InferencePrecisionHint,
     LangCls,
     LangDet,
     LangRec,
@@ -29,6 +30,11 @@ class ParseParams(OmegaConf):
         cfg.Det = cls._convert_value_to_enum(cfg.Det)
         cfg.Cls = cls._convert_value_to_enum(cfg.Cls)
         cfg.Rec = cls._convert_value_to_enum(cfg.Rec)
+
+        ov = cfg.EngineConfig.openvino
+        ov.inference_precision_hint = cls._precision_hint(
+            ov.get("inference_precision_hint", None)
+        )
         return cfg
 
     @classmethod
@@ -58,6 +64,9 @@ class ParseParams(OmegaConf):
             param_name = key_parts[-1]
             if param_name in enum_params and not isinstance(v, Enum):
                 raise TypeError(f"The value of {k} must be Enum Type.")
+
+            if param_name == "inference_precision_hint":
+                v = cls._precision_hint(v)
 
             cls.update(cfg, k, v)
         return cfg
@@ -92,3 +101,10 @@ class ParseParams(OmegaConf):
                 return lang_type  # Return the original string if it's not a valid LangRec value
 
         raise ValueError(f"task_type {task_type.value} is not in [Det, Cls, Rec]")
+
+    @staticmethod
+    def _precision_hint(value):
+        if value is None or isinstance(value, InferencePrecisionHint):
+            return value
+
+        return InferencePrecisionHint(str(value).lower())

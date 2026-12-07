@@ -4,6 +4,13 @@
 from enum import Enum
 
 
+class InferencePrecisionHint(Enum):
+    F32 = "f32"
+    BF16 = "bf16"
+    F16 = "f16"
+    UNDEFINED = "undefined"
+
+
 class DeviceType(Enum):
     CPU = "cpu"
     CUDA = "cuda"

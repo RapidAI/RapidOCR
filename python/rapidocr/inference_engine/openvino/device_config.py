@@ -49,7 +49,7 @@ class CPUConfig:
 
         inference_precision_hint = self.cfg.get("inference_precision_hint", None)
         if inference_precision_hint is not None:
-            config["INFERENCE_PRECISION_HINT"] = str(inference_precision_hint)
+            config["INFERENCE_PRECISION_HINT"] = inference_precision_hint.value
 
         logger.info(f"Using OpenVINO config: {config}")
         return config
