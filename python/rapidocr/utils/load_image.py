@@ -123,7 +123,7 @@ class LoadImage:
         # The raw arrays of these modes hold palette indices or ink values,
         # not the colours later steps expect.
         if img.mode == "P":
-            img = img.convert("RGBA")
+            img = img.convert("RGBA" if "transparency" in img.info else "RGB")
         elif img.mode == "CMYK":
             img = img.convert("RGB")
         return np.array(img)
