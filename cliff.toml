@@ -6,14 +6,14 @@ body = """
     | filter(attribute="scope")
     | sort(attribute="scope") %}
         - **({{commit.scope}})**{% if commit.breaking %} [**breaking**]{% endif %} \
-            {{ commit.message }} by {% if commit.author.github_user %}[@{{ commit.author.github_user.login }}](https://github.com/{{ commit.author.github_user.login }}){% else %}{{ commit.author.name }}{% endif %} in [{{ commit.id | truncate(length=7, end="") }}]($REPO/commit/{{ commit.id }})
+            {{ commit.message }} by {% if commit.remote %}{% if commit.remote.username %}[@{{ commit.remote.username }}](https://github.com/{{ commit.remote.username }}){% else %}{{ commit.author.name }}{% endif %}{% else %}{{ commit.author.name }}{% endif %} in [{{ commit.id | truncate(length=7, end="") }}]($REPO/commit/{{ commit.id }})
     {%- endfor -%}
     {% raw %}\n{% endraw %}\
     {%- for commit in commits %}
         {%- if commit.scope -%}
         {% else -%}
             - {% if commit.breaking %} [**breaking**]{% endif %}\
-                {{ commit.message }} by {% if commit.author.github_user %}[@{{ commit.author.github_user.login }}](https://github.com/{{ commit.author.github_user.login }}){% else %}{{ commit.author.name }}{% endif %} in [{{ commit.id | truncate(length=7, end="") }}]($REPO/commit/{{ commit.id }})
+                {{ commit.message }} by {% if commit.remote %}{% if commit.remote.username %}[@{{ commit.remote.username }}](https://github.com/{{ commit.remote.username }}){% else %}{{ commit.author.name }}{% endif %}{% else %}{{ commit.author.name }}{% endif %} in [{{ commit.id | truncate(length=7, end="") }}]($REPO/commit/{{ commit.id }})
         {% endif -%}
     {% endfor -%}
 {% endfor %}
