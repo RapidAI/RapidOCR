@@ -254,15 +254,17 @@ class LoadImage:
     ) -> np.ndarray:
         """Composite RGB + alpha onto bg_color and return BGR.
 
-        Uses the uint8 arithmetic from #782: alpha weights the foreground and
-        the background keeps the remainder.
+        Uses integer floor arithmetic so results do not depend on OpenCV's
+        uint8 rounding in cv2.multiply (which differs across versions).
         """
-        alpha3 = cv2.merge([alpha, alpha, alpha])
-        foreground = cv2.multiply(rgb, alpha3, scale=1 / 255)
-        background = np.full_like(rgb, bg_color, dtype=np.uint8)
-        background_foreground = cv2.multiply(background, alpha3, scale=1 / 255)
-        remainder = cv2.subtract(background, background_foreground)
-        return cv2.cvtColor(cv2.add(foreground, remainder), cv2.COLOR_RGB2BGR)
+        rgb_u16 = rgb.astype(np.uint16)
+        alpha_u16 = alpha.astype(np.uint16)[..., None]
+        bg_u16 = np.asarray(bg_color, dtype=np.uint16).reshape(1, 1, 3)
+
+        foreground = (rgb_u16 * alpha_u16) // 255
+        background = (bg_u16 * (255 - alpha_u16)) // 255
+        blended = (foreground + background).astype(np.uint8)
+        return cv2.cvtColor(blended, cv2.COLOR_RGB2BGR)
 
     def load_memory_image(self, img: MemoryImage) -> np.ndarray:
         if img.address <= 0 or img.length <= 0:
