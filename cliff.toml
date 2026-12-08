@@ -20,7 +20,7 @@ body = """
 {% if github.contributors | length > 0 %}
 ### 🎉 Contributors
 {% for contributor in github.contributors %}
-  - [@{{ contributor.username }}](https://github.com/{{ contributor.username }})
+  - [@{{ contributor.username }}](https://github.com/{{ contributor.username }}){% if contributor.is_first_time %} 🌺 first contribution{% if contributor.pr_number %} in [#{{ contributor.pr_number }}]($REPO/pull/{{ contributor.pr_number }}){% endif %}{% endif %}
 {%- endfor -%}
 {% endif %}
 {% if version %}
@@ -46,7 +46,14 @@ postprocessors = [
     { pattern = "\n{3,}", replace = "\n\n" },
 ]
 
+[remote.github]
+owner = "RapidAI"
+repo = "RapidOCR"
+# token 建议通过 GITHUB_TOKEN 环境变量或 --github-token 参数传入
+# token = ""
+
 [github]
+# 兼容旧版 git-cliff
 # 填入你的github token，用于拉取commit对应的github用户信息
 # token 权限：public_repo 即可
 token = ""
