@@ -7,7 +7,7 @@ on:
 
 jobs:
   TestAndPublish:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
 
     steps:
       - name: Pull latest code
@@ -30,11 +30,6 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt
           python -m pip install pytest build setuptools wheel setuptools-scm openvino==2026.2.1 onnxruntime python-bidi khatt MNN==3.6.0
-
-          sudo apt update && sudo apt install -y execstack
-          so_path=$(python -c "import _mnncengine, os; print(os.path.abspath(_mnncengine.__file__))")
-          execstack -c "$so_path"
-
           python -m pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cpu
           python -m pip install paddlepaddle==3.1.1 -i https://www.paddlepaddle.org.cn/packages/stable/cpu/
 
