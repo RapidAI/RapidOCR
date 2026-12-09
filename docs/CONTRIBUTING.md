@@ -64,6 +64,28 @@ pip install -r requirements.txt
 pip install pytest pytest-cov   # for running tests and coverage
 ```
 
+### Optional: use uv instead of venv + pip
+
+If you already have [uv](https://docs.astral.sh/uv/) installed, you can replace the virtual-environment and dependency-installation steps above with it — the result is equivalent:
+
+```bash
+# From the python directory
+uv venv
+source .venv/bin/activate   # Linux/macOS
+# .venv\Scripts\activate    # Windows
+uv pip install -r requirements.txt pytest pytest-cov
+```
+
+Once you choose uv, replace every later `pip install xxx` in this guide with `uv pip install xxx` (e.g. `uv pip install onnxruntime`, `uv pip install pre-commit`). Virtual environments created by uv do not include the `pip` binary, so running `pip` directly fails with `No module named pip`.
+
+uv does not read `PIP_INDEX_URL`; if you use a mirror, set `UV_INDEX_URL` instead:
+
+```bash
+UV_INDEX_URL=https://pypi.tuna.tsinghua.edu.cn/simple uv pip install -r requirements.txt pytest pytest-cov
+```
+
+> Only the installer changes — no need to modify `pyproject.toml` or create a `uv.lock`.
+
 > **Do not run `pip install -e .`.** When working from the `python` directory, Python imports the local `rapidocr` package directly from the current directory, so code changes take effect immediately; tests also resolve `rapidocr` to the source via `sys.path`. This is simpler and avoids issues such as version discovery during installation.
 
 **You must install an inference engine.** `requirements.txt` does not include one; since `rapidocr>=2.0.6` ONNX Runtime is no longer a dependency either, but remains the default engine. For development, start with the CPU build:
@@ -280,7 +302,7 @@ Examples: `fix(python): fix empty result under certain conditions`, `feat(python
 | Step | Description |
 |------|-------------|
 | 1 | Fork the main repo, clone your fork, add `upstream` |
-| 2 | Enter the `python` directory, set up a venv, install dependencies, `pytest`, and an inference engine (no `pip install -e .`) |
+| 2 | Enter the `python` directory, set up a venv (pip or optional uv), install dependencies, `pytest`, and an inference engine (no `pip install -e .`) |
 | 3 | Install pre-commit and run `pre-commit install` from the repo root |
 | 4 | Run tests once on the main branch and record the baseline (including skips) |
 | 5 | Triage via issues/Discussions, then reproduce the issue or implement the feature |

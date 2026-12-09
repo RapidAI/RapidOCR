@@ -64,6 +64,28 @@ pip install -r requirements.txt
 pip install pytest pytest-cov   # 运行单元测试、查看覆盖率需要
 ```
 
+### 可选：用 uv 替代 venv + pip
+
+若已安装 [uv](https://docs.astral.sh/uv/)，可用它替代上面的虚拟环境创建与依赖安装，效果相同：
+
+```bash
+# 在 python 目录下
+uv venv
+source .venv/bin/activate   # Linux/macOS
+# .venv\Scripts\activate    # Windows
+uv pip install -r requirements.txt pytest pytest-cov
+```
+
+选 uv 后，本文档后续的 `pip install xxx` 一律换成 `uv pip install xxx`（如 `uv pip install onnxruntime`、`uv pip install pre-commit`）。uv 创建的 `.venv` 不含 `pip` 二进制，直接运行 `pip` 会报 `No module named pip`。
+
+uv 不读 `PIP_INDEX_URL`；若使用国内镜像，需改用 `UV_INDEX_URL`：
+
+```bash
+UV_INDEX_URL=https://pypi.tuna.tsinghua.edu.cn/simple uv pip install -r requirements.txt pytest pytest-cov
+```
+
+> 仅替换安装器即可，无需修改 `pyproject.toml`，也无需 `uv.lock`。
+
 > **无需执行 `pip install -e .`。** 在 `python` 目录下运行时，Python 会直接从当前目录导入本地 `rapidocr` 包，代码改动即时生效；测试也会通过 `sys.path` 指向源码。这样更简单，也避免安装步骤带来的版本推导等问题。
 
 **必须安装一个推理引擎。** `requirements.txt` 不含推理引擎；自 `rapidocr>=2.0.6` 起 ONNX Runtime 也不再作为依赖，但仍是默认引擎。开发时建议先装 CPU 版：
@@ -280,7 +302,7 @@ git push origin fix/xxx
 | 步骤 | 说明 |
 |------|------|
 | 1 | Fork 主仓库，克隆你的 fork，添加 `upstream` |
-| 2 | 进入 `python` 目录，配置虚拟环境，安装依赖、`pytest`、推理引擎（无需 `pip install -e .`） |
+| 2 | 进入 `python` 目录，配置虚拟环境（pip 或可选 uv），安装依赖、`pytest`、推理引擎（无需 `pip install -e .`） |
 | 3 | 安装 pre-commit，在仓库根目录执行 `pre-commit install` |
 | 4 | 在主分支跑一次测试，记录基线（含 skip 项） |
 | 5 | 按 issue/Discussions 分流，复现问题或实现新功能 |
