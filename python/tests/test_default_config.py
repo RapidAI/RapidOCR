@@ -296,3 +296,71 @@ def test_default_engine_real_rec_only(default_engine):
     assert len(result) == 1
     assert result.txts[0] == "韩国小馆"
     assert result.scores[0] > 0.99
+
+
+def result_signature(result):
+    boxes = getattr(result, "boxes", None)
+    elapse_list = getattr(result, "elapse_list", None)
+    return (
+        type(result).__name__,
+        getattr(result, "txts", None),
+        None if boxes is None else boxes.tolist(),
+        str(getattr(result, "word_results", None)),
+        None if elapse_list is None else [e is None for e in elapse_list],
+    )
+
+
+def engine_state(engine):
+    postprocess = engine.text_det.postprocess_op
+    return (
+        engine.use_det,
+        engine.use_cls,
+        engine.use_rec,
+        engine.return_word_box,
+        engine.return_single_char_box,
+        engine.text_score,
+        engine.cfg.Det.box_thresh,
+        engine.cfg.Det.unclip_ratio,
+        postprocess.box_thresh,
+        postprocess.unclip_ratio,
+    )
+
+
+@pytest.mark.parametrize(
+    "params,img_name,kwargs",
+    [
+        ({}, "ch_en_num.jpg", {"use_det": False}),
+        ({}, "ch_en_num.jpg", {"use_cls": False}),
+        ({}, "ch_en_num.jpg", {"use_rec": False}),
+        ({}, "ch_en_num.jpg", {"return_word_box": True}),
+        (
+            {"Global.return_word_box": True},
+            "en.jpg",
+            {"return_single_char_box": True},
+        ),
+        ({}, "ch_en_num.jpg", {"text_score": 0.99}),
+        ({}, "ch_en_num.jpg", {"box_thresh": 0.9}),
+        ({}, "ch_en_num.jpg", {"unclip_ratio": 3.0}),
+    ],
+)
+def test_call_params_apply_to_one_call_only(params, img_name, kwargs):
+    engine = RapidOCR(params=params)
+    img = tests_dir / img_name
+
+    default = result_signature(engine(img))
+    state = engine_state(engine)
+
+    assert result_signature(engine(img, **kwargs)) != default
+    assert result_signature(engine(img)) == default
+    assert engine_state(engine) == state
+
+
+def test_call_params_text_score_reaches_vis():
+    engine = RapidOCR()
+    img = tests_dir / "ch_en_num.jpg"
+
+    assert engine(img, text_score=0.1).viser.text_score == 0.1
+    assert engine(img).viser.text_score == 0.5
+
+    engine.update_params(text_score=0.2)
+    assert engine(img).viser.text_score == 0.2
