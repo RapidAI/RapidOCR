@@ -2,14 +2,19 @@
 # @Author: SWHL
 # @Contact: liekkaskono@163.com
 import ctypes
+import gzip
 import sys
+import zlib
+from io import BytesIO
 from pathlib import Path
 
 import cv2
 import numpy as np
 import pytest
+import requests
 from PIL import Image
 from pytest import mark
+from urllib3.response import HTTPResponse
 
 root_dir = Path(__file__).resolve().parent.parent
 sys.path.append(str(root_dir))
@@ -94,6 +99,25 @@ def test_img_url_input(engine):
     result = engine(img_url)
     assert result.txts is not None
     assert result.txts[0] == "正品促销"
+
+
+@mark.parametrize(
+    "encoding,compress", [("gzip", gzip.compress), ("deflate", zlib.compress)]
+)
+def test_url_content_encoding(monkeypatch, encoding, compress):
+    data = img_path.read_bytes()
+    response = requests.Response()
+    response.status_code = 200
+    response.raw = HTTPResponse(
+        body=BytesIO(compress(data)),
+        headers={"Content-Encoding": encoding},
+        preload_content=False,
+        decode_content=False,
+    )
+    monkeypatch.setattr(requests, "get", lambda *args, **kwargs: response)
+
+    loader = LoadImage()
+    np.testing.assert_array_equal(loader("https://example.org/image.jpg"), loader(data))
 
 
 def test_empty(engine):
