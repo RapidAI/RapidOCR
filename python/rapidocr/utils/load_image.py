@@ -65,12 +65,14 @@ class LoadImage:
 
     def load_img(self, img: InputType) -> np.ndarray:
         if isinstance(img, (str, Path)):
+            label = f"cannot decode image file {img}"
             if is_url(str(img)):
-                source = requests.get(img, stream=True, timeout=60).raw
-            else:
-                self.verify_exist(img)
-                source = img
-            return self._decode_image(source, f"cannot decode image file {img}")
+                with requests.get(img, stream=True, timeout=60) as response:
+                    # Pillow reads the raw stream, bypassing requests' content decoding.
+                    response.raw.decode_content = True
+                    return self._decode_image(response.raw, label)
+            self.verify_exist(img)
+            return self._decode_image(img, label)
 
         if isinstance(img, bytes):
             return self._decode_image(BytesIO(img), "cannot decode image from bytes")
