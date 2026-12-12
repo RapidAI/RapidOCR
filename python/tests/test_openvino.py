@@ -1,5 +1,6 @@
 # -*- encoding: utf-8 -*-
 import sys
+import threading
 from pathlib import Path
 
 import numpy as np
@@ -41,10 +42,19 @@ class _FakeInferRequest:
         return _FakeTensor(self._outputs[index])
 
 
+class _FakeCompiledModel:
+    def __init__(self, request):
+        self._request = request
+
+    def create_infer_request(self):
+        return self._request
+
+
 def _make_session(outputs):
     fake_request = _FakeInferRequest(outputs)
     session = object.__new__(openvino_main.OpenVINOInferSession)
-    session.session = fake_request
+    session.compiled_model = _FakeCompiledModel(fake_request)
+    session._requests = threading.local()
     return session, fake_request
 
 

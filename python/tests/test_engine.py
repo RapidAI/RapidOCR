@@ -2,6 +2,7 @@
 # @Author: SWHL
 # @Contact: liekkaskono@163.com
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from pytest import mark
@@ -79,6 +80,23 @@ def test_engine_openvino():
     result = engine(img_path)
     assert result.txts is not None
     assert result.txts[0] == "正品促销"
+
+
+@mark.skipif(sys.platform.startswith("darwin"), reason="does not run on macOS")
+def test_engine_openvino_concurrent_calls():
+    engine = RapidOCR(
+        params={
+            "Det.engine_type": EngineType.OPENVINO,
+            "Cls.engine_type": EngineType.OPENVINO,
+            "Rec.engine_type": EngineType.OPENVINO,
+        }
+    )
+    expected = engine(img_path).txts
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        results = list(pool.map(lambda _: engine(img_path).txts, range(16)))
+
+    assert results == [expected] * 16
 
 
 @mark.parametrize(
