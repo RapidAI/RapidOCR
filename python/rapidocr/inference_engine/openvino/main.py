@@ -1,6 +1,7 @@
 # -*- encoding: utf-8 -*-
 # @Author: SWHL
 # @Contact: liekkaskono@163.com
+import threading
 import traceback
 from pathlib import Path
 from typing import List
@@ -62,13 +63,18 @@ class OpenVINOInferSession(InferSession):
         core.set_property("CPU", cpu_config.get_config())
 
         self.model = core.read_model(model_path)
-        compile_model = core.compile_model(model=self.model, device_name="CPU")
-        self.session = compile_model.create_infer_request()
+        self.compiled_model = core.compile_model(model=self.model, device_name="CPU")
+        # An InferRequest is not thread-safe, so each thread creates its own.
+        self._requests = threading.local()
 
     def __call__(self, input_content: np.ndarray) -> np.ndarray:
         try:
-            self.session.infer(inputs=[input_content])
-            return self.session.get_output_tensor(0).data
+            request = getattr(self._requests, "request", None)
+            if request is None:
+                request = self.compiled_model.create_infer_request()
+                self._requests.request = request
+            request.infer(inputs=[input_content])
+            return request.get_output_tensor(0).data
         except Exception as e:
             error_info = traceback.format_exc()
             raise OpenVINOError(error_info) from e
