@@ -64,6 +64,7 @@ class EngineType(Enum):
     TORCH = "torch"
     TENSORRT = "tensorrt"
     MNN = "mnn"
+    COREML = "coreml"
 
 
 class ModelType(Enum):
