@@ -22,6 +22,9 @@ class CalRecBoxes:
     """计算识别文字的汉字单字和英文单词的坐标框。
     代码借鉴自PaddlePaddle/PaddleOCR和fanqie03/char-detection"""
 
+    def __init__(self, *, rotate_tall_crops: bool = True):
+        self._rotate_tall_crops = rotate_tall_crops
+
     def __call__(
         self,
         imgs: List[np.ndarray],
@@ -48,7 +51,11 @@ class CalRecBoxes:
                 # The text was recognized on the crop after the classifier turned
                 # it by 180 degrees, so map the boxes back onto the unrotated crop.
                 word_box_list = self.rotate_boxes_180(word_box_list, w, h)
-            direction = self.get_box_direction(box)
+            direction = (
+                self.get_box_direction(box)
+                if self._rotate_tall_crops
+                else Direction.HORIZONTAL
+            )
             word_box_list = self.reverse_rotate_crop_image(
                 copy.deepcopy(box), word_box_list, direction
             )

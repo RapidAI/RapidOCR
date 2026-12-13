@@ -69,7 +69,9 @@ def get_padding_h(h: int, w: int, width_height_ratio: float, min_height: float) 
     return padding_h
 
 
-def get_rotate_crop_image(img: np.ndarray, points: np.ndarray) -> np.ndarray:
+def get_rotate_crop_image(
+    img: np.ndarray, points: np.ndarray, *, rotate_tall_crops: bool = True
+) -> np.ndarray:
     img_crop_width = int(
         max(
             np.linalg.norm(points[0] - points[1]),
@@ -99,7 +101,7 @@ def get_rotate_crop_image(img: np.ndarray, points: np.ndarray) -> np.ndarray:
         flags=cv2.INTER_CUBIC,
     )
     dst_img_height, dst_img_width = dst_img.shape[0:2]
-    if dst_img_height * 1.0 / dst_img_width >= 1.5:
+    if rotate_tall_crops and dst_img_height * 1.0 / dst_img_width >= 1.5:
         dst_img = np.rot90(dst_img)
     return dst_img
 
