@@ -10,6 +10,9 @@ from typing import Any, Callable, Dict, List, Optional, Sequence, Union
 
 import numpy as np
 
+from ..ch_ppocr_cls.utils import TextClsOutput
+from ..ch_ppocr_det.utils import TextDetOutput
+from ..ch_ppocr_rec.typings import TextRecOutput
 from .load_image import LoadImage
 
 STAGE_NAMES = ("det", "cls", "rec")
@@ -20,6 +23,12 @@ ENGINE_MODULES = {
     "torch": "torch",
     "tensorrt": "tensorrt",
     "mnn": "MNN",
+}
+# A partial pipeline returns its one stage's output, which has `elapse` only.
+PARTIAL_OUTPUT_STAGES = {
+    TextDetOutput: "det",
+    TextClsOutput: "cls",
+    TextRecOutput: "rec",
 }
 
 
@@ -67,15 +76,23 @@ def run_benchmark(
             output = ocr_engine(img)
             bench.total_ms.append((time.perf_counter() - start) * 1000)
 
-            elapse_list = getattr(output, "elapse_list", None) or []
-            for stage, elapse in zip(STAGE_NAMES, elapse_list):
-                if isinstance(elapse, float):
-                    bench.stage_ms.setdefault(stage, []).append(elapse * 1000)
+            for stage, elapse in get_stage_elapses(output).items():
+                bench.stage_ms.setdefault(stage, []).append(elapse * 1000)
 
         txts = getattr(output, "txts", None)
         bench.num_txts = len(txts) if txts else 0
         results.append(bench)
     return results
+
+
+def get_stage_elapses(output: Any) -> Dict[str, float]:
+    """Seconds per executed stage, for full and partial pipeline outputs."""
+    stage = PARTIAL_OUTPUT_STAGES.get(type(output))
+    if stage is not None:
+        pairs = [(stage, output.elapse)]
+    else:
+        pairs = zip(STAGE_NAMES, getattr(output, "elapse_list", None) or [])
+    return {name: elapse for name, elapse in pairs if isinstance(elapse, float)}
 
 
 def get_env_info(cfg: Optional[Any] = None) -> Dict[str, str]:

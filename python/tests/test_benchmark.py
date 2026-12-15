@@ -3,6 +3,7 @@ import shlex
 import sys
 from pathlib import Path
 
+import numpy as np
 import pytest
 from omegaconf import OmegaConf
 
@@ -10,6 +11,9 @@ root_dir = Path(__file__).resolve().parent.parent
 sys.path.append(str(root_dir))
 
 import rapidocr.main as main_module
+from rapidocr.ch_ppocr_cls.utils import TextClsOutput
+from rapidocr.ch_ppocr_det.utils import TextDetOutput
+from rapidocr.ch_ppocr_rec.typings import TextRecOutput
 from rapidocr.cli import TEST_IMG_URL
 from rapidocr.main import main, parse_args
 from rapidocr.utils.benchmark import (
@@ -89,6 +93,23 @@ def test_run_benchmark_skips_disabled_stages():
     report = format_report([bench], warmup=1, runs=2)
     row = next(x for x in report.splitlines() if x.startswith("ch_en_num.jpg"))
     assert row.split()[-3:] == ["10.0", "-", "30.0"]
+
+
+@pytest.mark.parametrize(
+    "output,stage,num_txts",
+    [
+        (TextDetOutput(boxes=np.zeros((2, 4, 2)), elapse=0.01), "det", 0),
+        (TextClsOutput(cls_res=[("0", 0.9)], elapse=0.002), "cls", 0),
+        (TextRecOutput(txts=("a", "b"), elapse=0.03), "rec", 2),
+    ],
+)
+def test_run_benchmark_partial_pipeline_keeps_stage_time(output, stage, num_txts):
+    engine = lambda img: output
+
+    bench = run_benchmark(engine, [img_path], warmup=1, runs=2)[0]
+
+    assert bench.stage_ms == {stage: pytest.approx([output.elapse * 1000] * 2)}
+    assert bench.num_txts == num_txts
 
 
 @pytest.mark.parametrize("warmup,runs", [(0, 1), (1, 0)])
