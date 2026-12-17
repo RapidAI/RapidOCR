@@ -120,6 +120,34 @@ def test_url_content_encoding(monkeypatch, encoding, compress):
     np.testing.assert_array_equal(loader("https://example.org/image.jpg"), loader(data))
 
 
+def test_url_http_error_raises_load_image_error(monkeypatch):
+    url = "https://example.org/missing.jpg"
+    response = requests.Response()
+    response.status_code = 404
+    response.url = url
+    response.raw = HTTPResponse(body=BytesIO(b""), preload_content=False)
+    monkeypatch.setattr(requests, "get", lambda *args, **kwargs: response)
+
+    with pytest.raises(LoadImageError) as exc_info:
+        LoadImage()(url)
+
+    assert "Failed to load image from URL" in str(exc_info.value)
+    assert isinstance(exc_info.value.__cause__, requests.HTTPError)
+
+
+def test_url_request_error_raises_load_image_error(monkeypatch):
+    def raise_timeout(*args, **kwargs):
+        raise requests.Timeout("timed out")
+
+    monkeypatch.setattr(requests, "get", raise_timeout)
+
+    with pytest.raises(LoadImageError) as exc_info:
+        LoadImage()("https://example.org/slow.jpg")
+
+    assert "Failed to load image from URL" in str(exc_info.value)
+    assert isinstance(exc_info.value.__cause__, requests.Timeout)
+
+
 def test_empty(engine):
     img = None
     with pytest.raises(LoadImageError) as exc_info:

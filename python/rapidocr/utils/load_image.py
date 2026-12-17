@@ -67,10 +67,16 @@ class LoadImage:
         if isinstance(img, (str, Path)):
             label = f"cannot decode image file {img}"
             if is_url(str(img)):
-                with requests.get(img, stream=True, timeout=60) as response:
-                    # Pillow reads the raw stream, bypassing requests' content decoding.
-                    response.raw.decode_content = True
-                    return self._decode_image(response.raw, label)
+                try:
+                    with requests.get(img, stream=True, timeout=60) as response:
+                        response.raise_for_status()
+                        # Pillow reads raw stream, bypassing requests' content decoding.
+                        response.raw.decode_content = True
+                        return self._decode_image(response.raw, label)
+                except requests.RequestException as e:
+                    raise LoadImageError(
+                        f"Failed to load image from URL {img}: {e}"
+                    ) from e
             self.verify_exist(img)
             return self._decode_image(img, label)
 
