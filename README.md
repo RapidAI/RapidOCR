@@ -203,8 +203,6 @@ If you find this project useful in your research, please consider cite:
 
 ### ⚖️ License
 
-License
-
 ### Source code
 
 RapidOCR source code and engineering components are copyright
