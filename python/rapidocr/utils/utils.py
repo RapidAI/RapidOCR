@@ -29,7 +29,7 @@ def reorder_bidi_for_display(
 
     from bidi.algorithm import get_display  # noqa: F401
 
-    return tuple([get_display(text) for text in texts])
+    return tuple(get_display(text, base_dir="R") for text in texts)
 
 
 def filter_by_indices(
