@@ -1,5 +1,6 @@
 # -*- encoding: utf-8 -*-
 # @Author: Mohammad Hijjawi
+from pathlib import Path
 from typing import List, Optional, Tuple
 
 import numpy as np
@@ -108,3 +109,55 @@ def test_rotation_flags_stay_aligned_after_empty_lines_are_dropped():
     assert result.txts == (LINE_TXT,)
     ys = [center[1] for center in word_centers(result.word_results[0])]
     assert np.all(np.diff(ys) < 0)
+
+
+@pytest.mark.parametrize(
+    "rotate_tall_crops,expected_shape,reading_axis",
+    [
+        (True, (20, 200), 1),
+        (False, (200, 20), 0),
+    ],
+)
+def test_tall_crop_rotation_keeps_word_boxes_aligned(
+    rotate_tall_crops, expected_shape, reading_axis
+):
+    engine = RapidOCR(
+        params={
+            "Global.use_preprocess_img": False,
+            "Global.use_vertical_padding": False,
+            "Global.rotate_tall_crops": rotate_tall_crops,
+            "Global.return_word_box": True,
+        }
+    )
+    engine.text_det = lambda _: TextDetOutput(
+        boxes=np.array([VERTICAL_BOX], dtype=np.float32), scores=[0.9]
+    )
+
+    def recognize(inputs):
+        assert inputs.img[0].shape[:2] == expected_shape
+        return TextRecOutput(
+            imgs=inputs.img,
+            txts=(LINE_TXT,),
+            scores=(0.9,),
+            word_results=(make_word_info(),),
+        )
+
+    engine.text_rec = recognize
+    result = engine(np.zeros((400, 400, 3), dtype=np.uint8), use_cls=False)
+
+    assert result.txts == (LINE_TXT,)
+    centers = np.array(word_centers(result.word_results[0]))
+    assert len(centers) == len(LINE_TXT)
+    assert np.all(np.diff(centers[:, reading_axis]) > 0)
+    assert np.all((centers[0] > [100, 100]) & (centers[-1] < [120, 300]))
+
+
+def test_legacy_config_defaults_to_rotated_tall_crops():
+    config_path = Path(__file__).parent / "test_files" / "test_config.yaml"
+    engine = RapidOCR(config_path=str(config_path))
+    assert engine.cfg.Global.rotate_tall_crops is True
+
+    engine = RapidOCR(
+        config_path=str(config_path), params={"Global.rotate_tall_crops": False}
+    )
+    assert engine.cfg.Global.rotate_tall_crops is False
