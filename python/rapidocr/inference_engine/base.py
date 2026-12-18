@@ -156,30 +156,13 @@ class InferSession(abc.ABC):
             file_info.model_type,
         )
 
-        if model_key is not None:
-            if model_key in model_dict:
-                return model_dict[model_key]
+        if model_key in model_dict:
+            return model_dict[model_key]
 
-            raise ValueError(
-                f"Unsupported configuration: {engine_type}.{ocr_version}.{task_type}.{lang_type}.{model_type}"
-            )
-
-        logger.error(
-            "Unsupported configuration:\n"
-            f"  engine_type   = {engine_type}\n"
-            f"  ocr_version   = {ocr_version}\n"
-            f"  task_type     = {task_type}\n"
-            f"  lang_type     = {lang_type}\n"
-            f"  model_type     = {model_type}\n"
-            "\n"
-            "Please refer to the official model list for supported combinations:\n"
-            "https://rapidai.github.io/RapidOCRDocs/main/model_list/\n"
-            "\n"
-            "Example valid usage:\n"
-            "  from rapidocr import LangRec, OCRVersion, RapidOCR\n"
-            "  engine = RapidOCR(params={'Rec.ocr_version': OCRVersion.PPOCRV5, 'Rec.lang_type': LangRec.CH, 'Rec.model_type': 'mobile'})",
+        raise ValueError(
+            f"Unsupported configuration: {engine_type} has no model for {task_type}.{lang_type}.{model_type} "
+            f"at {ocr_version} (model key {model_key})"
         )
-        raise ValueError("Invalid OCR configuration.")
 
     @classmethod
     def get_dict_key_url(cls, file_info: FileInfo) -> str:
