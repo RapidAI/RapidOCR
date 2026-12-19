@@ -2,18 +2,6 @@
   "version": 1,
   "snapshots": [
     {
-      "timestamp": "2026-10-28T03:05:07.985Z",
-      "totalStars": 8351,
-      "repos": [
-        {
-          "fullName": "RapidAI/RapidOCR",
-          "name": "RapidOCR",
-          "owner": "RapidAI",
-          "stars": 8351
-        }
-      ]
-    },
-    {
       "timestamp": "2026-10-29T03:31:04.611Z",
       "totalStars": 8368,
       "repos": [
@@ -624,7 +612,19 @@
           "stars": 8847
         }
       ]
+    },
+    {
+      "timestamp": "2026-12-19T03:07:25.735Z",
+      "totalStars": 8855,
+      "repos": [
+        {
+          "fullName": "RapidAI/RapidOCR",
+          "name": "RapidOCR",
+          "owner": "RapidAI",
+          "stars": 8855
+        }
+      ]
     }
   ],
-  "starsAtLastNotification": 8847
+  "starsAtLastNotification": 8855
 }
