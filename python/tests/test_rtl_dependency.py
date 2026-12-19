@@ -33,14 +33,21 @@ def test_validate_rtl_dependency_reports_extra(monkeypatch):
 
 
 def test_reorder_bidi_for_display_uses_bidi_algorithm(monkeypatch):
+    calls = []
+
+    def fake_get_display(text, base_dir=None):
+        calls.append((text, base_dir))
+        return text[::-1]
+
     bidi_module = types.ModuleType("bidi")
     algorithm_module = types.ModuleType("bidi.algorithm")
-    algorithm_module.get_display = lambda text: text[::-1]
+    algorithm_module.get_display = fake_get_display
     bidi_module.algorithm = algorithm_module
     monkeypatch.setitem(sys.modules, "bidi", bidi_module)
     monkeypatch.setitem(sys.modules, "bidi.algorithm", algorithm_module)
 
     assert utils.reorder_bidi_for_display(("abc", "123")) == ("cba", "321")
+    assert calls == [("abc", "R"), ("123", "R")]
 
 
 def test_arabic_dependency_is_checked_before_engine_initialization(monkeypatch):
