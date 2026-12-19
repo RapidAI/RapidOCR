@@ -190,6 +190,14 @@ RapidOCR 是一个基于 Apache2.0 许可的开源项目，其持续开发之所
 
 ### ⚖️ 开源许可证
 
-OCR 模型版权归百度所有，其他工程代码版权归本仓库所有者所有。
+### 源代码
 
-该项目采用 [Apache 2.0 license](../LICENSE) 开源许可证。
+RapidOCR 源代码及工程组件版权归 RapidOCR 作者所有，依据 Apache 2.0 许可证发布。详见 [LICENSE](./LICENSE)。
+
+### 模型
+
+随包附带及托管的 OCR 模型文件源自 PaddleOCR 官方模型。上游模型权重的版权归百度及/或对应的 PaddleOCR 权利方所有。
+
+对应的上游模型以 Apache 2.0 许可证分发。由 RapidOCR 转换得到的模型产物（包括 ONNX 格式文件），依照相同许可证条款再分发。
+
+RapidOCR 不主张拥有上游模型权重的所有权。各模型对应的来源、哈希值、权属说明与转换信息记录在 [MODEL_LICENSES.md](./python/MODEL_LICENSES.md) 中。

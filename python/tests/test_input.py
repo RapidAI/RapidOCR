@@ -2,14 +2,19 @@
 # @Author: SWHL
 # @Contact: liekkaskono@163.com
 import ctypes
+import gzip
 import sys
+import zlib
+from io import BytesIO
 from pathlib import Path
 
 import cv2
 import numpy as np
 import pytest
+import requests
 from PIL import Image
 from pytest import mark
+from urllib3.response import HTTPResponse
 
 root_dir = Path(__file__).resolve().parent.parent
 sys.path.append(str(root_dir))
@@ -96,6 +101,53 @@ def test_img_url_input(engine):
     assert result.txts[0] == "正品促销"
 
 
+@mark.parametrize(
+    "encoding,compress", [("gzip", gzip.compress), ("deflate", zlib.compress)]
+)
+def test_url_content_encoding(monkeypatch, encoding, compress):
+    data = img_path.read_bytes()
+    response = requests.Response()
+    response.status_code = 200
+    response.raw = HTTPResponse(
+        body=BytesIO(compress(data)),
+        headers={"Content-Encoding": encoding},
+        preload_content=False,
+        decode_content=False,
+    )
+    monkeypatch.setattr(requests, "get", lambda *args, **kwargs: response)
+
+    loader = LoadImage()
+    np.testing.assert_array_equal(loader("https://example.org/image.jpg"), loader(data))
+
+
+def test_url_http_error_raises_load_image_error(monkeypatch):
+    url = "https://example.org/missing.jpg"
+    response = requests.Response()
+    response.status_code = 404
+    response.url = url
+    response.raw = HTTPResponse(body=BytesIO(b""), preload_content=False)
+    monkeypatch.setattr(requests, "get", lambda *args, **kwargs: response)
+
+    with pytest.raises(LoadImageError) as exc_info:
+        LoadImage()(url)
+
+    assert "Failed to load image from URL" in str(exc_info.value)
+    assert isinstance(exc_info.value.__cause__, requests.HTTPError)
+
+
+def test_url_request_error_raises_load_image_error(monkeypatch):
+    def raise_timeout(*args, **kwargs):
+        raise requests.Timeout("timed out")
+
+    monkeypatch.setattr(requests, "get", raise_timeout)
+
+    with pytest.raises(LoadImageError) as exc_info:
+        LoadImage()("https://example.org/slow.jpg")
+
+    assert "Failed to load image from URL" in str(exc_info.value)
+    assert isinstance(exc_info.value.__cause__, requests.Timeout)
+
+
 def test_empty(engine):
     img = None
     with pytest.raises(LoadImageError) as exc_info:
@@ -168,6 +220,30 @@ def test_input_memory_image_invalid_encoded_data():
         loader(MemoryImage(ctypes.addressof(buffer), len(encoded)))
 
 
+@pytest.mark.parametrize(
+    "input_kind,error",
+    [
+        ("path", "cannot decode image file"),
+        ("bytes", "cannot decode image from bytes"),
+        ("memory", "MemoryImage loading failed"),
+    ],
+)
+def test_invalid_image_raises_load_image_error(input_kind, error, tmp_path):
+    encoded = b"not an image"
+
+    if input_kind == "path":
+        img = tmp_path / "bad.png"
+        img.write_bytes(encoded)
+    elif input_kind == "bytes":
+        img = encoded
+    else:
+        buffer = ctypes.create_string_buffer(encoded)
+        img = MemoryImage(ctypes.addressof(buffer), len(encoded))
+
+    with pytest.raises(LoadImageError, match=error):
+        LoadImage()(img)
+
+
 def make_raw_memory_image(img, pixel_format, stride=None, bottom_up=False):
     height, width = img.shape[:2]
     row_bytes = img.shape[1] * (1 if img.ndim == 2 else img.shape[2])
@@ -225,9 +301,7 @@ def test_raw_memory_image_converts_to_bgr(pixel_format, source):
 
 def test_raw_memory_image_supports_gray_stride_and_bottom_up():
     gray = np.array([[10, 20], [30, 40]], dtype=np.uint8)
-    memory_img, buffer = make_raw_memory_image(
-        gray, "GRAY8", stride=4, bottom_up=True
-    )
+    memory_img, buffer = make_raw_memory_image(gray, "GRAY8", stride=4, bottom_up=True)
 
     result = LoadImage()(memory_img)
 

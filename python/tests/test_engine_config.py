@@ -12,6 +12,7 @@ sys.path.append(str(root_dir))
 from rapidocr.inference_engine.onnxruntime import provider_config
 from rapidocr.inference_engine.onnxruntime.provider_config import EP, ProviderConfig
 from rapidocr.inference_engine.openvino.device_config import CPUConfig
+from rapidocr.utils.typings import InferencePrecisionHint
 
 
 class AttrDict(dict):
@@ -163,6 +164,7 @@ def test_openvino_cpu_config_omits_defaults():
         num_streams=-1,
         enable_hyper_threading=None,
         scheduling_core_type=None,
+        inference_precision_hint=None,
     )
 
     assert CPUConfig(cfg).get_config() == {}
@@ -177,8 +179,11 @@ def test_openvino_cpu_config_maps_non_default_values(monkeypatch):
         num_streams=1,
         enable_hyper_threading=False,
         scheduling_core_type="PCORE_ONLY",
+        inference_precision_hint=InferencePrecisionHint.F32,
     )
-    monkeypatch.setattr("rapidocr.inference_engine.openvino.device_config.os.cpu_count", lambda: 8)
+    monkeypatch.setattr(
+        "rapidocr.inference_engine.openvino.device_config.os.cpu_count", lambda: 8
+    )
 
     assert CPUConfig(cfg).get_config() == {
         "INFERENCE_NUM_THREADS": "4",
@@ -188,6 +193,7 @@ def test_openvino_cpu_config_maps_non_default_values(monkeypatch):
         "NUM_STREAMS": "1",
         "ENABLE_HYPER_THREADING": "False",
         "SCHEDULING_CORE_TYPE": "PCORE_ONLY",
+        "INFERENCE_PRECISION_HINT": "f32",
     }
 
 
@@ -200,7 +206,10 @@ def test_openvino_cpu_config_ignores_invalid_thread_count(monkeypatch):
         num_streams=-1,
         enable_hyper_threading=None,
         scheduling_core_type=None,
+        inference_precision_hint=None,
     )
-    monkeypatch.setattr("rapidocr.inference_engine.openvino.device_config.os.cpu_count", lambda: 8)
+    monkeypatch.setattr(
+        "rapidocr.inference_engine.openvino.device_config.os.cpu_count", lambda: 8
+    )
 
     assert "INFERENCE_NUM_THREADS" not in CPUConfig(cfg).get_config()

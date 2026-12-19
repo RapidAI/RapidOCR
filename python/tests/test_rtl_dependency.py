@@ -204,3 +204,28 @@ def test_rapidocr_validates_rtl_dependency_before_det_when_use_rec_enabled_on_ca
 
     with pytest.raises(ModuleNotFoundError, match=r"rapidocr\[rtl\]"):
         engine(np.zeros((32, 32, 3), dtype=np.uint8), use_rec=True)
+
+
+def test_reorder_bidi_restores_logical_order_for_arabic(monkeypatch):
+    pytest.importorskip("bidi")
+    _, _, utils, _ = _import_rtl_modules(monkeypatch)
+    from bidi.algorithm import get_display
+
+    logical = "السلام عليكم ورحمة الله"
+    visual = get_display(logical)
+
+    assert visual != logical
+    assert utils.reorder_bidi_for_display((visual,))[0] == logical
+    assert (logical[0], logical[-1]) == ("\u0627", "\u0647")
+
+
+def test_reorder_bidi_mixed_text_is_not_involutive(monkeypatch):
+    pytest.importorskip("bidi")
+    _, _, utils, _ = _import_rtl_modules(monkeypatch)
+
+    mixed = "abc السلام 123!"
+    once = utils.reorder_bidi_for_display((mixed,))[0]
+    twice = utils.reorder_bidi_for_display((once,))[0]
+
+    assert once != mixed
+    assert twice != mixed
