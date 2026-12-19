@@ -68,3 +68,26 @@ def test_arabic_dependency_is_checked_before_engine_initialization(monkeypatch):
 
 def test_arabic_enum_is_normalized_for_rtl_detection():
     assert normalize_lang(LangRec.ARABIC) in rec_main.RTL_LANGS
+
+
+def test_reorder_bidi_restores_logical_order_for_arabic():
+    pytest.importorskip("bidi")
+    from bidi.algorithm import get_display
+
+    logical = "السلام عليكم ورحمة الله"
+    visual = get_display(logical)
+
+    assert visual != logical
+    assert utils.reorder_bidi_for_display((visual,))[0] == logical
+    assert (logical[0], logical[-1]) == ("\u0627", "\u0647")
+
+
+def test_reorder_bidi_mixed_text_is_not_involutive():
+    pytest.importorskip("bidi")
+
+    mixed = "abc السلام 123!"
+    once = utils.reorder_bidi_for_display((mixed,))[0]
+    twice = utils.reorder_bidi_for_display((once,))[0]
+
+    assert once != mixed
+    assert twice != mixed
