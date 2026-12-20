@@ -2,7 +2,7 @@
 # @Author: SWHL
 # @Contact: liekkaskono@163.com
 from pathlib import Path
-from typing import Any, List, Optional, Tuple, Union
+from typing import Any, List, Optional, Sequence, Tuple, Union
 
 import numpy as np
 
@@ -28,7 +28,7 @@ class CTCLabelDecode:
             preds_idx = preds.argmax(axis=2)
             preds_prob = preds.max(axis=2)
 
-        wh_ratio_list = kwargs.get("wh_ratio_list", (1.0,))
+        wh_ratio_list = kwargs.get("wh_ratio_list")
         max_wh_ratio = kwargs.get("max_wh_ratio", 1.0)
 
         line_results, word_results = self.decode(
@@ -51,7 +51,7 @@ class CTCLabelDecode:
 
         character_list = None
         if character:
-            character_list = character
+            character_list = list(character)
 
         if character is None and character_path is not None:
             character_list = self.read_character_file(character_path)
@@ -87,13 +87,15 @@ class CTCLabelDecode:
         text_index: np.ndarray,
         text_prob: Optional[np.ndarray] = None,
         return_word_box: bool = False,
-        wh_ratio_list: Tuple[float] = (1.0,),
+        wh_ratio_list: Optional[Sequence[float]] = None,
         max_wh_ratio: float = 1.0,
         remove_duplicate: bool = False,
     ) -> Tuple[List[Tuple[str, float]], List[WordInfo]]:
         result_list, result_words_list = [], []
         ignored_tokens = self.get_ignored_tokens()
         batch_size = len(text_index)
+        if wh_ratio_list is None:
+            wh_ratio_list = (1.0,) * batch_size
         for batch_idx in range(batch_size):
             token_indices = text_index[batch_idx]
 
@@ -108,7 +110,7 @@ class CTCLabelDecode:
                 conf_list = np.array(text_prob[batch_idx][selection]).tolist()
                 conf_list = [round(conf, 5) for conf in conf_list]
             else:
-                conf_list = [1] * len(selection)
+                conf_list = [1] * int(np.sum(selection))
 
             if len(conf_list) == 0:
                 conf_list = [0]
@@ -122,8 +124,13 @@ class CTCLabelDecode:
 
             if return_word_box:
                 rec_word_info = self.get_word_info(text, selection)
+                wh_ratio = (
+                    wh_ratio_list[batch_idx]
+                    if batch_idx < len(wh_ratio_list)
+                    else 1.0
+                )
                 rec_word_info.line_txt_len = (
-                    len(token_indices) * wh_ratio_list[batch_idx] / max_wh_ratio
+                    len(token_indices) * wh_ratio / max_wh_ratio
                 )
                 rec_word_info.confs = conf_list
 
