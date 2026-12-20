@@ -3,7 +3,6 @@
 # @Contact: liekkaskono@163.com
 import ctypes
 import gzip
-import sys
 import zlib
 from io import BytesIO
 from pathlib import Path
@@ -17,7 +16,6 @@ from pytest import mark
 from urllib3.response import HTTPResponse
 
 root_dir = Path(__file__).resolve().parent.parent
-sys.path.append(str(root_dir))
 
 from rapidocr import (
     EngineType,

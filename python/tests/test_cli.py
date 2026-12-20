@@ -3,20 +3,18 @@
 # @Contact: liekkaskono@163.com
 import shlex
 import shutil
-import sys
 from pathlib import Path
 
 import pytest
 from pytest import mark
 
 root_dir = Path(__file__).resolve().parent.parent
-sys.path.append(str(root_dir))
 
 import rapidocr.cli as cli_module
 import rapidocr.main as main_module
 from rapidocr import LangRec, RapidOCR
-from rapidocr.utils.output import RapidOCROutput
 from rapidocr.main import main
+from rapidocr.utils.output import RapidOCROutput
 
 tests_dir = root_dir / "tests" / "test_files"
 img_path = tests_dir / "ch_en_num.jpg"
@@ -154,11 +152,7 @@ def test_cli_vis_empty_result(monkeypatch, tmp_path):
 
     monkeypatch.setattr("rapidocr.main.RapidOCR", DummyRapidOCR)
 
-    main(
-        shlex.split(
-            f"--img_path {img_path} -vis --vis_save_dir {tmp_path}"
-        )
-    )
+    main(shlex.split(f"--img_path {img_path} -vis --vis_save_dir {tmp_path}"))
 
     assert not (tmp_path / f"{img_path.stem}_vis.png").exists()
 
@@ -173,10 +167,6 @@ def test_cli_word_vis_empty_result(monkeypatch, tmp_path):
 
     monkeypatch.setattr("rapidocr.main.RapidOCR", DummyRapidOCR)
 
-    main(
-        shlex.split(
-            f"--img_path {img_path} -vis --vis_save_dir {tmp_path} -word"
-        )
-    )
+    main(shlex.split(f"--img_path {img_path} -vis --vis_save_dir {tmp_path} -word"))
 
     assert not (tmp_path / f"{img_path.stem}_vis_single.png").exists()

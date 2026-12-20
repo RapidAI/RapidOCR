@@ -5,21 +5,9 @@ import sys
 import types
 from pathlib import Path
 
-root_dir = Path(__file__).resolve().parent.parent
-sys.path.append(str(root_dir))
-
 from rapidocr.utils.typings import EngineType, LangDet, ModelType, OCRVersion, TaskType
 
-
-class AttrDict(dict):
-    def __getattr__(self, key):
-        try:
-            return self[key]
-        except KeyError as e:
-            raise AttributeError(key) from e
-
-    def __setattr__(self, key, value):
-        self[key] = value
+from tests.helpers import AttrDict
 
 
 def install_fake_tensorrt_modules(monkeypatch):

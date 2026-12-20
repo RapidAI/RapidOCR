@@ -1,12 +1,10 @@
 # -*- encoding: utf-8 -*-
-import sys
 from pathlib import Path
 
 import numpy as np
 import pytest
 
 root_dir = Path(__file__).resolve().parent.parent
-sys.path.append(str(root_dir))
 
 # Skip rather than injecting dependency stubs into sys.modules: stubbed modules
 # stay cached in rapidocr.inference_engine.openvino after monkeypatch teardown.

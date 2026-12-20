@@ -1,7 +1,6 @@
 # -*- encoding: utf-8 -*-
 # @Author: SWHL
 # @Contact: liekkaskono@163.com
-import sys
 from pathlib import Path
 from typing import List, Tuple
 
@@ -10,7 +9,6 @@ import pytest
 from pytest import mark
 
 root_dir = Path(__file__).resolve().parent.parent
-sys.path.append(str(root_dir))
 
 from rapidocr import EngineType, LangRec, ModelType, OCRVersion, RapidOCR
 from rapidocr.cal_rec_boxes import CalRecBoxes

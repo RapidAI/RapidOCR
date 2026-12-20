@@ -1,13 +1,11 @@
 # -*- encoding: utf-8 -*-
 # @Author: SWHL
 # @Contact: liekkaskono@163.com
-import sys
 from pathlib import Path
 
 import pytest
 
 root_dir = Path(__file__).resolve().parent.parent
-sys.path.append(str(root_dir))
 
 from tools.prepare_wheel_assets import (
     ModelSpec,
@@ -31,9 +29,7 @@ def model_registry():
     return load_yaml(models_path)
 
 
-def test_default_wheel_assets_use_routed_ppocrv6_models(
-    default_config, model_registry
-):
+def test_default_wheel_assets_use_routed_ppocrv6_models(default_config, model_registry):
     specs = resolve_model_specs(default_config)
     assets = resolve_assets(specs, model_registry)
     asset_paths = {asset.relative_path.as_posix() for asset in assets}
