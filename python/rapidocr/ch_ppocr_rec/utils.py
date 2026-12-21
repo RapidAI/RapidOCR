@@ -26,7 +26,7 @@ class CTCLabelDecode:
             preds_idx, preds_prob = preds
         else:
             preds_idx = preds.argmax(axis=2)
-            preds_prob = preds.max(axis=2)
+            preds_prob = np.take_along_axis(preds, preds_idx[..., None], axis=2)[..., 0]
 
         wh_ratio_list = kwargs.get("wh_ratio_list", (1.0,))
         max_wh_ratio = kwargs.get("max_wh_ratio", 1.0)

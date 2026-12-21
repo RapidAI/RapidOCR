@@ -10,6 +10,8 @@ import numpy as np
 def map_img_to_original(
     imgs: List[np.ndarray], ratio_h: float, ratio_w: float
 ) -> List[np.ndarray]:
+    if ratio_h == 1.0 and ratio_w == 1.0:
+        return imgs
     results = []
     for img in imgs:
         img_h, img_w = img.shape[:2]
@@ -70,16 +72,17 @@ def get_padding_h(h: int, w: int, width_height_ratio: float, min_height: float) 
 
 
 def get_rotate_crop_image(img: np.ndarray, points: np.ndarray) -> np.ndarray:
+    pts = np.asarray(points, dtype=np.float32)
     img_crop_width = int(
         max(
-            np.linalg.norm(points[0] - points[1]),
-            np.linalg.norm(points[2] - points[3]),
+            np.linalg.norm(pts[0] - pts[1]),
+            np.linalg.norm(pts[2] - pts[3]),
         )
     )
     img_crop_height = int(
         max(
-            np.linalg.norm(points[0] - points[3]),
-            np.linalg.norm(points[1] - points[2]),
+            np.linalg.norm(pts[0] - pts[3]),
+            np.linalg.norm(pts[1] - pts[2]),
         )
     )
     pts_std = np.array(
@@ -88,11 +91,28 @@ def get_rotate_crop_image(img: np.ndarray, points: np.ndarray) -> np.ndarray:
             [img_crop_width, 0],
             [img_crop_width, img_crop_height],
             [0, img_crop_height],
-        ]
-    ).astype(np.float32)
-    M = cv2.getPerspectiveTransform(points, pts_std)
+        ],
+        dtype=np.float32,
+    )
+    h_img, w_img = img.shape[:2]
+    min_x, max_x = float(pts[:, 0].min()), float(pts[:, 0].max())
+    min_y, max_y = float(pts[:, 1].min()), float(pts[:, 1].max())
+    # Slice a tight ROI with 2 px margin (matching INTER_CUBIC's 4x4 kernel)
+    # when the quad lies inside the image so warpPerspective skips the full frame.
+    if 0.0 <= min_x and max_x <= w_img and 0.0 <= min_y and max_y <= h_img:
+        x0 = max(0, int(np.floor(min_x)) - 2)
+        y0 = max(0, int(np.floor(min_y)) - 2)
+        x1 = min(w_img, int(np.ceil(max_x)) + 2)
+        y1 = min(h_img, int(np.ceil(max_y)) + 2)
+        src = img[y0:y1, x0:x1]
+        pts = pts.copy()
+        pts[:, 0] -= x0
+        pts[:, 1] -= y0
+    else:
+        src = img
+    M = cv2.getPerspectiveTransform(pts, pts_std)
     dst_img = cv2.warpPerspective(
-        img,
+        src,
         M,
         (img_crop_width, img_crop_height),
         borderMode=cv2.BORDER_REPLICATE,

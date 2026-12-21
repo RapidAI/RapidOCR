@@ -26,6 +26,8 @@ EngineConfig:
         intra_op_num_threads: -1
         inter_op_num_threads: -1
         enable_cpu_mem_arena: false
+        set_denormal_as_zero: true
+        intra_op_allow_spinning: false
 
         cpu_ep_cfg:
             arena_extend_strategy: "kSameAsRequested"

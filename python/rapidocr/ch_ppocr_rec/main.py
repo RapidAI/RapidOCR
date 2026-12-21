@@ -108,6 +108,10 @@ class TextRecognizer:
         rec_res = [("", 0.0)] * img_num
 
         batch_num = self.rec_batch_num
+        use_fast_batch = (
+            type(self).resize_norm_img is TextRecognizer.resize_norm_img
+            and "resize_norm_img" not in self.__dict__
+        )
         elapse = 0
         for beg_img_no in range(0, img_num, batch_num):
             end_img_no = min(img_num, beg_img_no + batch_num)
@@ -122,11 +126,30 @@ class TextRecognizer:
                 max_wh_ratio = max(max_wh_ratio, wh_ratio)
                 wh_ratio_list.append(wh_ratio)
 
-            norm_img_batch = []
-            for ino in range(beg_img_no, end_img_no):
-                norm_img = self.resize_norm_img(img_list[indices[ino]], max_wh_ratio)
-                norm_img_batch.append(norm_img[np.newaxis, :])
-            norm_img_batch = np.concatenate(norm_img_batch).astype(np.float32)
+            if use_fast_batch:
+                batch_w = int(imgH * max_wh_ratio)
+                norm_img_batch = np.zeros(
+                    (end_img_no - beg_img_no, imgC, imgH, batch_w), dtype=np.float32
+                )
+                for bi, ino in enumerate(range(beg_img_no, end_img_no)):
+                    crop = img_list[indices[ino]]
+                    assert imgC == crop.shape[2]
+                    h, w = crop.shape[:2]
+                    resized_w = min(batch_w, int(math.ceil(imgH * (w / float(h)))))
+                    resized = cv2.resize(crop, (resized_w, imgH))
+                    norm = resized.astype(np.float32).transpose((2, 0, 1))
+                    norm /= np.float32(255.0)
+                    norm -= np.float32(0.5)
+                    norm /= np.float32(0.5)
+                    norm_img_batch[bi, :, :, :resized_w] = norm
+            else:
+                norm_img_batch = [
+                    self.resize_norm_img(img_list[indices[ino]], max_wh_ratio)[
+                        np.newaxis, :
+                    ]
+                    for ino in range(beg_img_no, end_img_no)
+                ]
+                norm_img_batch = np.concatenate(norm_img_batch).copy()
 
             preds = self.session.infer_argmax(norm_img_batch)
             line_results, word_results = self.postprocess_op(

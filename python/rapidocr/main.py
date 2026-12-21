@@ -2,7 +2,6 @@
 # @Author: SWHL
 # @Contact: liekkaskono@163.com
 import argparse
-import copy
 import threading
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple, Union
@@ -210,9 +209,12 @@ class RapidOCR:
                 det_res.boxes, op_record, ori_h, ori_w
             )
 
-            ratio_h = op_record["preprocess"]["ratio_h"]
-            ratio_w = op_record["preprocess"]["ratio_w"]
-            cropped_img_list = map_img_to_original(cropped_img_list, ratio_h, ratio_w)
+            if self.return_word_box:
+                ratio_h = op_record["preprocess"]["ratio_h"]
+                ratio_w = op_record["preprocess"]["ratio_w"]
+                cropped_img_list = map_img_to_original(
+                    cropped_img_list, ratio_h, ratio_w
+                )
 
         rotated_180 = self.get_rotated_180_flags(cls_res)
 
@@ -378,11 +380,7 @@ class RapidOCR:
     def crop_text_regions(
         self, img: np.ndarray, det_boxes: np.ndarray
     ) -> List[np.ndarray]:
-        img_crop_list = []
-        for box in det_boxes:
-            img_crop = get_rotate_crop_image(img, copy.deepcopy(box))
-            img_crop_list.append(img_crop)
-        return img_crop_list
+        return [get_rotate_crop_image(img, box) for box in det_boxes]
 
     def cls_and_rotate(
         self, img: List[np.ndarray]

@@ -68,6 +68,8 @@ def test_default_onnxruntime_engine_config(default_cfg):
     assert cfg.intra_op_num_threads == -1
     assert cfg.inter_op_num_threads == -1
     assert cfg.enable_cpu_mem_arena is False
+    assert cfg.set_denormal_as_zero is True
+    assert cfg.intra_op_allow_spinning is False
     assert cfg.cpu_ep_cfg.arena_extend_strategy == "kSameAsRequested"
     assert cfg.use_cuda is False
     assert cfg.cuda_ep_cfg.device_id == 0

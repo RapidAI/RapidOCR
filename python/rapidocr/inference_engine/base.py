@@ -111,7 +111,9 @@ class InferSession(abc.ABC):
                 f"got {preds.ndim} (shape={preds.shape}). It is intended for rec "
                 "logits of shape (batch, time, vocab)."
             )
-        return preds.argmax(axis=-1), preds.max(axis=-1)
+        preds_idx = preds.argmax(axis=-1)
+        preds_prob = np.take_along_axis(preds, preds_idx[..., None], axis=-1)[..., 0]
+        return preds_idx, preds_prob
 
     @staticmethod
     def _verify_model(model_path: Union[str, Path, None]):

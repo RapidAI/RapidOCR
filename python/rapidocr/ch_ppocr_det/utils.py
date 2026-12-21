@@ -7,7 +7,6 @@ from typing import List, Optional, Tuple
 import cv2
 import numpy as np
 import pyclipper
-from shapely.geometry import Polygon
 
 from ..utils.log import logger
 from ..utils.utils import save_img
@@ -52,7 +51,7 @@ class DetPreProcess:
 
         self.mean = np.array(mean, dtype=np.float32)
         self.std = np.array(std, dtype=np.float32)
-        self.scale = 1 / 255.0
+        self.scale = np.float32(1.0 / 255.0)
 
         self.limit_side_len = limit_side_len
         self.limit_type = limit_type
@@ -64,11 +63,10 @@ class DetPreProcess:
 
         img = self.normalize(resized_img)
         img = self.permute(img)
-        img = np.expand_dims(img, axis=0).astype(np.float32)
-        return img
+        return np.ascontiguousarray(img[np.newaxis, :], dtype=np.float32)
 
     def normalize(self, img: np.ndarray) -> np.ndarray:
-        return (img.astype("float32") * self.scale - self.mean) / self.std
+        return (img.astype(np.float32) * self.scale - self.mean) / self.std
 
     def permute(self, img: np.ndarray) -> np.ndarray:
         return img.transpose((2, 0, 1))
@@ -144,11 +142,9 @@ class DBPostProcess:
         pred = pred[:, 0, :, :]
         segmentation = pred > self.thresh
 
-        mask = segmentation[0]
+        mask = segmentation[0].astype(np.uint8)
         if self.dilation_kernel is not None:
-            mask = cv2.dilate(
-                np.array(segmentation[0]).astype(np.uint8), self.dilation_kernel
-            )
+            mask = cv2.dilate(mask, self.dilation_kernel)
         boxes, scores = self.boxes_from_bitmap(pred[0], mask, src_w, src_h)
         boxes, scores = self.filter_det_res(boxes, scores, src_h, src_w)
         return boxes, scores
@@ -163,11 +159,10 @@ class DBPostProcess:
 
         height, width = bitmap.shape
 
-        outs = cv2.findContours(
-            (bitmap * 255).astype(np.uint8), cv2.RETR_LIST, cv2.CHAIN_APPROX_SIMPLE
-        )
+        mask = bitmap if bitmap.dtype == np.uint8 else (bitmap > 0).astype(np.uint8)
+        outs = cv2.findContours(mask, cv2.RETR_LIST, cv2.CHAIN_APPROX_SIMPLE)
         if len(outs) == 3:
-            img, contours, _ = outs[0], outs[1], outs[2]
+            _, contours, _ = outs[0], outs[1], outs[2]
         elif len(outs) == 2:
             contours, _ = outs[0], outs[1]
 
@@ -189,6 +184,8 @@ class DBPostProcess:
                 continue
 
             box = self.unclip(points)
+            if len(box) == 0:
+                continue
             box, sside = self.get_mini_boxes(box)
             if sside < self.min_size + 2:
                 continue
@@ -260,13 +257,22 @@ class DBPostProcess:
         return cv2.mean(bitmap[ymin : ymax + 1, xmin : xmax + 1], mask)[0]
 
     def unclip(self, box: np.ndarray) -> np.ndarray:
-        unclip_ratio = self.unclip_ratio
-        poly = Polygon(box)
-        distance = poly.area * unclip_ratio / poly.length
+        pts = np.asarray(box, dtype=np.float64)
+        if pts.ndim != 2 or len(pts) < 3:
+            return np.empty((0, 1, 2), dtype=np.float32)
+        x, y = pts[:, 0], pts[:, 1]
+        area = 0.5 * abs(float(np.dot(x, np.roll(y, -1)) - np.dot(y, np.roll(x, -1))))
+        diffs = np.roll(pts, -1, axis=0) - pts
+        length = float(np.hypot(diffs[:, 0], diffs[:, 1]).sum())
+        if length == 0.0:
+            return np.empty((0, 1, 2), dtype=np.float32)
+        distance = area * self.unclip_ratio / length
         offset = pyclipper.PyclipperOffset()
         offset.AddPath(box, pyclipper.JT_ROUND, pyclipper.ET_CLOSEDPOLYGON)
-        expanded = np.array(offset.Execute(distance)).reshape((-1, 1, 2))
-        return expanded
+        expanded = offset.Execute(distance)
+        if not expanded:
+            return np.empty((0, 1, 2), dtype=np.float32)
+        return np.array(expanded).reshape((-1, 1, 2))
 
     def filter_det_res(
         self, dt_boxes: np.ndarray, scores: List[float], img_height: int, img_width: int
