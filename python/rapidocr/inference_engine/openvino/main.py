@@ -64,7 +64,7 @@ class OpenVINOInferSession(InferSession):
 
         self.model = core.read_model(model_path)
         self.compiled_model = core.compile_model(model=self.model, device_name="CPU")
-        # An InferRequest is not thread-safe, so each thread creates its own.
+        # An InferRequest is not thread-safe: each thread creates one and keeps it.
         self._requests = threading.local()
 
     def __call__(self, input_content: np.ndarray) -> np.ndarray:
