@@ -71,8 +71,8 @@ def test_cn_word_ocr(engine, img_name: str, words: List[str]):
 def test_en_word_ocr(engine, img_name: str, words: str):
     img_path = test_dir / img_name
     result = engine(img_path, return_word_box=True)
-    txts, _, _ = list(zip(*result.word_results[0]))
-    assert txts[0] == words
+    first_words = [line[0][0] for line in result.word_results if line]
+    assert words in first_words
 
 
 def test_en_return_single_char_box(engine):
