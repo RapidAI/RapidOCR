@@ -52,7 +52,8 @@ BIDI_MARKERS = {
 def get_bidi_positions(text: str) -> Optional[List[int]]:
     """Where reorder_bidi_for_display moves each character of text.
 
-    The algorithm only looks at the bidi class of a character. Each pass writes one
+    python-bidi only looks at the bidi class of a character (0.5.x also pairs brackets,
+    so it is excluded in pyproject.toml). Each pass writes one
     bit of every character's index with the two markers of its class, so reading the
     markers back from the reordered text gives the index that ended up there.
     """

@@ -19,9 +19,14 @@ LINE_BOX = np.array([[0, 0], [640, 0], [640, 48], [0, 48]], dtype=np.float32)
 
 
 def recognize_line(visual: str, return_single_char_box: bool = False):
-    """Run the recognizer on a line whose model output reads visual left to right."""
-    decoder = CTCLabelDecode(character=sorted(set(visual) - {" "}))
-    steps = [decoder.dict[char] for char in visual]
+    """Run the recognizer on a line whose model output reads visual left to right.
+
+    A "|" in visual is a wide gap, which splits a word in the image.
+    """
+    decoder = CTCLabelDecode(character=sorted(set(visual) - {" ", "|"}))
+    steps = []
+    for char in visual:
+        steps += [0] * 6 if char == "|" else [decoder.dict[char]]
     preds = np.zeros((1, 2 * len(steps)), dtype=np.int64)
     preds[0, ::2] = steps  # blanks in between
     # Scores fall from left to right, so each one tells where its box should be.
@@ -55,6 +60,8 @@ def left_edges(word_result):
         "رقم (ISO 9001) معتمد",
         "شركة Acme Trading، الرياض",
         "استخدم Visual Studio! الآن",
+        "جهاز الـHP G8 جديد",
+        "رقم بـ(ISO Trading A4) معتمد",
     ],
 )
 def test_words_follow_txts(logical):
@@ -74,6 +81,16 @@ def test_boxes_stay_on_their_words():
     assert fi < acme < trading < company
     scores = [score for _, score, _ in word_result]
     assert scores[3] > scores[1] > scores[2] > scores[0]
+
+
+def test_split_word_keeps_its_boxes():
+    visual = bidi_algorithm.get_display("شركة (Office G8) هنا").replace("ice", "|ice")
+    txt, word_result = recognize_line(visual)
+
+    assert txt == "شركة (Office G8) هنا"
+    assert [word for word, _, _ in word_result] == ["شركة", "(Off", "ice", "G8)", "هنا"]
+    company, off, ice, g8, here = left_edges(word_result)
+    assert here < off < ice < g8 < company
 
 
 def test_single_char_boxes_follow_txts():

@@ -94,10 +94,20 @@ class CalRecBoxes:
         the closing one, which belongs to Trading in rec_txt.
         """
         txt_word = [rec_txt[:pos].count(" ") for pos in range(len(rec_txt))]
-        main_word = [
-            Counter(txt_word[pos] for pos in word).most_common(1)[0][0]
-            for word in positions
-        ]
+        counts: List[Counter] = [Counter() for _ in positions]
+        for count, word in zip(counts, positions):
+            # Letters and digits decide, since brackets and full stops can move.
+            letters = [pos for pos in word if rec_txt[pos].isalnum()]
+            count.update(txt_word[pos] for pos in letters or word)
+
+        # Every txt word needs an image word, so those with the least choice go first.
+        # In "الـHP G8" the prefix is drawn next to G8, but HP is the only one for "الـHP".
+        main_word = [-1] * len(positions)
+        for idx in sorted(range(len(positions)), key=lambda i: len(counts[i])):
+            main_word[idx] = max(
+                counts[idx],
+                key=lambda word: (word not in main_word, counts[idx][word]),
+            )
 
         aligned: List[List[int]] = [[] for _ in positions]
         for idx, word in enumerate(positions):
