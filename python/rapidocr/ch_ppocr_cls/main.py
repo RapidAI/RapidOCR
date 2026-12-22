@@ -88,10 +88,10 @@ class TextClassifier:
         img_c, img_h, img_w = self.cls_image_shape
         h, w = img.shape[:2]
         if self.crop_long_lines:
-            # Classify the middle of a long line at the model's own aspect
-            # ratio instead of the whole line squeezed into img_w.
+            # Keep the full line unless fitting it would compress its width
+            # by more than half. A center crop can obscure orientation cues.
             keep_w = int(math.ceil(h * img_w / float(img_h)))
-            if w > keep_w:
+            if w > 2 * keep_w:
                 left = (w - keep_w) // 2
                 img = img[:, left : left + keep_w]
                 w = keep_w
