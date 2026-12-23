@@ -4,7 +4,7 @@
 import os
 import traceback
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Tuple
 
 import numpy as np
 from onnxruntime import GraphOptimizationLevel, InferenceSession, SessionOptions
@@ -28,6 +28,7 @@ class OrtInferSession(InferSession):
 
             logger.debug("Using the provided InferenceSession for inference.")
             self.session = session
+            self._get_io_names()
             return
 
         model_path = cfg.get("model_path", None)
@@ -72,13 +73,14 @@ class OrtInferSession(InferSession):
             sess_options=sess_opt,
             providers=provider_cfg.get_ep_list(),
         )
+        self._get_io_names()
         provider_cfg.verify_providers(self.session.get_providers())
 
     @staticmethod
     def _init_sess_opts(cfg: Dict[str, Any]) -> SessionOptions:
         sess_opt = SessionOptions()
         sess_opt.log_severity_level = 4
-        sess_opt.enable_cpu_mem_arena = cfg.enable_cpu_mem_arena
+        sess_opt.enable_cpu_mem_arena = cfg.get("enable_cpu_mem_arena", False)
         sess_opt.graph_optimization_level = GraphOptimizationLevel.ORT_ENABLE_ALL
 
         cpu_nums = os.cpu_count()
@@ -90,21 +92,35 @@ class OrtInferSession(InferSession):
         if inter_op_num_threads != -1 and 1 <= inter_op_num_threads <= cpu_nums:
             sess_opt.inter_op_num_threads = inter_op_num_threads
 
+        if cfg.get("set_denormal_as_zero", True):
+            sess_opt.add_session_config_entry("session.set_denormal_as_zero", "1")
+
+        if not cfg.get("intra_op_allow_spinning", False):
+            sess_opt.add_session_config_entry("session.intra_op.allow_spinning", "0")
+
         return sess_opt
 
     def __call__(self, input_content: np.ndarray) -> np.ndarray:
-        input_dict = dict(zip(self.get_input_names(), [input_content]))
+        input_names, output_names = self._get_io_names()
+        input_dict = dict(zip(input_names, [input_content]))
         try:
-            return self.session.run(self.get_output_names(), input_dict)[0]
+            return self.session.run(list(output_names), input_dict)[0]
         except Exception as e:
             error_info = traceback.format_exc()
             raise ONNXRuntimeError(error_info) from e
 
+    def _get_io_names(self) -> Tuple[Tuple[str, ...], Tuple[str, ...]]:
+        if getattr(self, "_cached_session", None) is not self.session:
+            self._input_names = tuple(v.name for v in self.session.get_inputs())
+            self._output_names = tuple(v.name for v in self.session.get_outputs())
+            self._cached_session = self.session
+        return self._input_names, self._output_names
+
     def get_input_names(self) -> List[str]:
-        return [v.name for v in self.session.get_inputs()]
+        return list(self._get_io_names()[0])
 
     def get_output_names(self) -> List[str]:
-        return [v.name for v in self.session.get_outputs()]
+        return list(self._get_io_names()[1])
 
     def get_character_list(self, key: str = "character") -> List[str]:
         meta_dict = self.session.get_modelmeta().custom_metadata_map
