@@ -115,6 +115,22 @@ def test_cli_vis(cmd, img_name):
     vis_path.unlink()
 
 
+@mark.parametrize(
+    "extra_args,suffix", [([], "_vis.png"), (["-word"], "_vis_single.png")]
+)
+def test_cli_vis_new_dir_and_non_ascii_name(tmp_path, extra_args, suffix):
+    non_ascii_img = tmp_path / "测试.jpg"
+    shutil.copyfile(img_path, non_ascii_img)
+    save_dir = tmp_path / "new_dir"
+
+    main(
+        ["--img_path", str(non_ascii_img), "-vis", "--vis_save_dir", str(save_dir)]
+        + extra_args
+    )
+
+    assert [p.name for p in save_dir.iterdir()] == [f"测试{suffix}"]
+
+
 def test_cli_lang_type():
     img_path = tests_dir / "japan.jpg"
     cmd = f"--img_path {img_path} --lang_type japan -vis --vis_save_dir {tests_dir}"
