@@ -75,14 +75,15 @@ class CalRecBoxes:
         ]
 
         # 宽和高取对边的最大距离
-        width = max(edge_lengths[0], edge_lengths[2])
-        height = max(edge_lengths[1], edge_lengths[3])
+        # Truncate as get_rotate_crop_image does, so that the direction is
+        # vertical exactly when that function rotated the crop.
+        width = int(max(edge_lengths[0], edge_lengths[2]))
+        height = int(max(edge_lengths[1], edge_lengths[3]))
 
-        if width < 1e-6:
+        if width == 0:
             return Direction.VERTICAL
 
-        aspect_ratio = round(height / width, 2)
-        return Direction.VERTICAL if aspect_ratio >= 1.5 else Direction.HORIZONTAL
+        return Direction.VERTICAL if height / width >= 1.5 else Direction.HORIZONTAL
 
     def cal_ocr_word_box(
         self,

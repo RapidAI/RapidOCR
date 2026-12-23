@@ -5,10 +5,12 @@ from typing import List, Optional, Tuple
 import numpy as np
 import pytest
 from rapidocr import RapidOCR
+from rapidocr.cal_rec_boxes import CalRecBoxes
 from rapidocr.ch_ppocr_cls import TextClsOutput
 from rapidocr.ch_ppocr_det import TextDetOutput
 from rapidocr.ch_ppocr_rec import TextRecOutput
 from rapidocr.ch_ppocr_rec.typings import WordInfo, WordType
+from rapidocr.utils.process_img import get_rotate_crop_image
 
 LINE_TXT = "我是人"
 
@@ -108,3 +110,35 @@ def test_rotation_flags_stay_aligned_after_empty_lines_are_dropped():
     assert result.txts == (LINE_TXT,)
     ys = [center[1] for center in word_centers(result.word_results[0])]
     assert np.all(np.diff(ys) < 0)
+
+
+@pytest.mark.parametrize(
+    "box,axis",
+    [
+        # 20.8 x 30.5: the crop is 20 x 30 after truncation, so it is rotated
+        ([[100, 100], [120.8, 100], [120.8, 130.5], [100, 130.5]], 1),
+        # 200 x 299: the ratio 1.495 is below 1.5, so the crop is not rotated
+        ([[100, 100], [300, 100], [300, 399], [100, 399]], 0),
+    ],
+)
+def test_word_boxes_follow_crop_rotation_near_aspect_threshold(box, axis):
+    box = np.array(box, dtype=np.float32)
+    img = np.zeros((400, 400, 3), dtype=np.uint8)
+    crop = get_rotate_crop_image(img, box.copy())
+    rec_res = TextRecOutput(
+        imgs=[crop],
+        txts=(LINE_TXT,),
+        scores=(0.9,),
+        word_results=(make_word_info(),),
+    )
+
+    rec_res = CalRecBoxes()([crop], box[None, ...], rec_res)
+
+    word_line = rec_res.word_results[0]
+    points = np.array([points for _, _, points in word_line])
+    # int() truncation of the mapped points may move them by up to one pixel
+    assert np.all(points >= box.min(axis=0) - 1)
+    assert np.all(points <= box.max(axis=0) + 1)
+
+    centers = [center[axis] for center in word_centers(word_line)]
+    assert np.all(np.diff(centers) > 0)
