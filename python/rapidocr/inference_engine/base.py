@@ -70,6 +70,14 @@ def get_engine(engine_type: EngineType):
 
         return MNNInferSession
 
+    if engine_type == EngineType.COREML:
+        if not import_package("coremltools"):
+            raise ImportError("coremltools is not installed")
+
+        from .coreml import CoreMLInferSession
+
+        return CoreMLInferSession
+
     raise ValueError(f"Unsupported engine: {engine_type.value}")
 
 
