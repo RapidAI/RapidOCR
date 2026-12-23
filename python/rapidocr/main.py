@@ -7,7 +7,6 @@ import threading
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple, Union
 
-import cv2
 import numpy as np
 from omegaconf import DictConfig
 
@@ -31,7 +30,7 @@ from .utils.process_img import (
     resize_image_within_bounds,
 )
 from .utils.typings import LangRec, ModelType, OCRVersion, TaskType
-from .utils.utils import filter_by_indices, validate_rtl_dependency
+from .utils.utils import filter_by_indices, save_img, validate_rtl_dependency
 from .utils.vis_res import VisRes
 
 root_dir = Path(__file__).resolve().parent
@@ -587,13 +586,13 @@ def main(arg_list: Optional[List[str]] = None):
             words, words_scores, words_boxes = list(zip(*words_results))
             vis_img = vis(args.img_path, words_boxes, words, words_scores)
             save_path = cur_dir / f"{Path(args.img_path).stem}_vis_single.png"
-            cv2.imwrite(str(save_path), vis_img)
+            save_img(save_path, vis_img)
             print(f"The vis single result has saved in {save_path}")
             return
 
         save_path = cur_dir / f"{Path(args.img_path).stem}_vis.png"
         vis_img = vis(args.img_path, result.boxes, result.txts, result.scores)
-        cv2.imwrite(str(save_path), vis_img)
+        save_img(save_path, vis_img)
         print(f"The vis result has saved in {save_path}")
 
 
