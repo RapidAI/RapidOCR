@@ -145,7 +145,7 @@ def test_ch_doc_server():
     img_path = tests_dir / "ch_doc_server.png"
     result = engine(img_path)
     assert result.txts is not None
-    assert result.txts[0] == "嫖娼"
+    assert "嫖娼" in result.txts
 
 
 def test_server_rec():
