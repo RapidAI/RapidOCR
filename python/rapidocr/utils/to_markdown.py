@@ -1,6 +1,8 @@
 # -*- encoding: utf-8 -*-
 import numpy as np
 
+from .utils import is_chinese_char
+
 
 class ToMarkdown:
     @classmethod
@@ -39,7 +41,9 @@ class ToMarkdown:
                 continue
 
             matched_line["items"].append(item)
-            matched_line["props"] = cls.merge_props(matched_line["props"], item["props"])
+            matched_line["props"] = cls.merge_props(
+                matched_line["props"], item["props"]
+            )
 
         lines.sort(key=lambda line: (line["props"]["top"], line["props"]["left"]))
 
@@ -54,9 +58,12 @@ class ToMarkdown:
             for item in line["items"][1:]:
                 current_props = item["props"]
                 gap = current_props["left"] - prev_item_props["right"]
-                current_line_parts.append(
-                    cls.get_gap_text(gap, prev_item_props, current_props)
-                )
+                gap_text = cls.get_gap_text(gap, prev_item_props, current_props)
+                if not gap_text and cls.needs_space(
+                    current_line_parts[-1], item["text"]
+                ):
+                    gap_text = " "
+                current_line_parts.append(gap_text)
                 current_line_parts.append(item["text"])
                 prev_item_props = current_props
 
@@ -110,6 +117,19 @@ class ToMarkdown:
         ref_width = max(1.0, min(prev_props["width"], current_props["width"]))
         spaces = max(1, int(round(gap / max(1.0, ref_width * 0.5))))
         return " " * min(spaces, 12)
+
+    @staticmethod
+    def needs_space(prev_text: str, text: str) -> bool:
+        """
+        Whether touching or overlapping boxes hold separate words. Detected boxes are padded,
+        so this is common. Chinese and Japanese are written without spaces.
+        """
+        prev_char, char = prev_text[-1:], text[:1]
+        if any(
+            is_chinese_char(c) or "\u3040" <= c <= "\u30ff" for c in prev_char + char
+        ):
+            return False
+        return char.isalnum() and (prev_char.isalnum() or prev_char in tuple(",.;:!?)"))
 
     @staticmethod
     def get_box_properties(box: np.ndarray) -> dict:
