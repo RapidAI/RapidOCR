@@ -56,6 +56,9 @@ class RapidOCR:
         else:
             cfg = ParseParams.load(DEFAULT_CFG_PATH)
 
+        if "rotate_tall_crops" not in cfg.Global:
+            cfg.Global.rotate_tall_crops = True
+
         if params:
             cfg = ParseParams.update_batch(cfg, params)
 
@@ -84,7 +87,8 @@ class RapidOCR:
         self.max_side_len = cfg.Global.max_side_len
         self.min_side_len = cfg.Global.min_side_len
 
-        self.cal_rec_boxes = CalRecBoxes()
+        self._rotate_tall_crops = cfg.Global.rotate_tall_crops
+        self.cal_rec_boxes = CalRecBoxes(rotate_tall_crops=self._rotate_tall_crops)
 
         self.return_word_box = cfg.Global.return_word_box
         self.return_single_char_box = cfg.Global.return_single_char_box
@@ -380,7 +384,11 @@ class RapidOCR:
     ) -> List[np.ndarray]:
         img_crop_list = []
         for box in det_boxes:
-            img_crop = get_rotate_crop_image(img, copy.deepcopy(box))
+            img_crop = get_rotate_crop_image(
+                img,
+                copy.deepcopy(box),
+                rotate_tall_crops=self._rotate_tall_crops,
+            )
             img_crop_list.append(img_crop)
         return img_crop_list
 

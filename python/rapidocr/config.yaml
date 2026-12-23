@@ -5,6 +5,8 @@ Global:
     use_cls: true
     use_rec: true
 
+    rotate_tall_crops: true  # Turn tall detection crops by 90 degrees before recognition.
+
     use_preprocess_img: true
     min_side_len: 30
     max_side_len: 2000
