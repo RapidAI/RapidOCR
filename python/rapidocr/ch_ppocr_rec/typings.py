@@ -76,3 +76,5 @@ class WordInfo:
     line_txt_len: float = 0.0
     confs: List[float] = field(default_factory=list)
     char_confs: List[List[float]] = field(default_factory=list)
+    # Position of each character in the logical-order line text. RTL lines only.
+    char_positions: List[List[int]] = field(default_factory=list)

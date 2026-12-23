@@ -3,6 +3,7 @@
 # @Contact: liekkaskono@163.com
 import copy
 import math
+from collections import Counter
 from enum import Enum
 from typing import List, Optional, Sequence, Tuple
 
@@ -52,12 +53,76 @@ class CalRecBoxes:
             word_box_list = self.reverse_rotate_crop_image(
                 copy.deepcopy(box), word_box_list, direction
             )
-            word_results.append(
-                list(zip(word_box_content_list, conf_list, word_box_list))
-            )
+            word_result = list(zip(word_box_content_list, conf_list, word_box_list))
+            if rec_res.word_results[idx].char_positions:
+                word_result = self.to_logical_order(
+                    word_result, rec_res.txts[idx], rec_res.word_results[idx]
+                )
+            word_results.append(word_result)
 
         rec_res.word_results = tuple(word_results)
         return rec_res
+
+    @classmethod
+    def to_logical_order(
+        cls,
+        word_result: List[Tuple[str, float, List[List[int]]]],
+        rec_txt: str,
+        word_info: WordInfo,
+    ) -> List[Tuple[str, float, List[List[int]]]]:
+        """Put the words of an RTL line, and their characters, in the order of rec_txt.
+
+        The boxes are computed in visual order, so this has to run after them.
+        """
+        positions = word_info.char_positions
+        if len(word_result) == len(positions):
+            positions = cls.align_to_txt_words(positions, rec_txt)
+        else:  # one entry per character
+            positions = [[pos] for word in positions for pos in word]
+
+        ordered = sorted(zip(positions, word_result), key=lambda item: item[0])
+        return [
+            ("".join(rec_txt[pos] for pos in word_positions), conf, box)
+            for word_positions, (_, conf, box) in ordered
+        ]
+
+    @staticmethod
+    def align_to_txt_words(positions: List[List[int]], rec_txt: str) -> List[List[int]]:
+        """Give each character of rec_txt to the image word that shows its txt word.
+
+        In "(Acme Trading)" inside an Arabic line, the bracket drawn next to Acme is
+        the closing one, which belongs to Trading in rec_txt.
+        """
+        txt_word = [rec_txt[:pos].count(" ") for pos in range(len(rec_txt))]
+        counts: List[Counter] = [Counter() for _ in positions]
+        for count, word in zip(counts, positions):
+            # Letters and digits decide, since brackets and full stops can move.
+            letters = [pos for pos in word if rec_txt[pos].isalnum()]
+            count.update(txt_word[pos] for pos in letters or word)
+
+        # Every txt word needs an image word, so those with the least choice go first.
+        # In "الـHP G8" the prefix is drawn next to G8, but HP is the only one for "الـHP".
+        main_word = [-1] * len(positions)
+        for idx in sorted(range(len(positions)), key=lambda i: len(counts[i])):
+            main_word[idx] = max(
+                counts[idx],
+                key=lambda word: (word not in main_word, counts[idx][word]),
+            )
+
+        aligned: List[List[int]] = [[] for _ in positions]
+        for idx, word in enumerate(positions):
+            for pos in word:
+                same_word = [
+                    i for i, main in enumerate(main_word) if main == txt_word[pos]
+                ]
+                target = idx
+                if same_word and idx not in same_word:
+                    target = min(
+                        same_word,
+                        key=lambda i: min(abs(pos - other) for other in positions[i]),
+                    )
+                aligned[target].append(pos)
+        return [sorted(word) for word in aligned]
 
     @staticmethod
     def rotate_boxes_180(

@@ -14,7 +14,7 @@
 import math
 import time
 from pathlib import Path
-from typing import Any, Dict
+from typing import Any, Dict, Sequence
 
 import cv2
 import numpy as np
@@ -25,9 +25,13 @@ from ..utils.download_file import DownloadFile, DownloadFileInput
 from ..utils.log import logger
 from ..utils.model_resolver import normalize_lang
 from ..utils.typings import LangRec
-from ..utils.utils import reorder_bidi_for_display, validate_rtl_dependency
+from ..utils.utils import (
+    get_bidi_positions,
+    reorder_bidi_for_display,
+    validate_rtl_dependency,
+)
 from ..utils.vis_res import VisRes
-from .typings import TextRecInput, TextRecOutput
+from .typings import TextRecInput, TextRecOutput, WordInfo
 from .utils import CTCLabelDecode
 
 DEFAULT_DICT_PATH = Path(__file__).parent.parent / "models" / "ppocr_keys_v1.txt"
@@ -150,6 +154,8 @@ class TextRecognizer:
             # The recognizer reads the image left-to-right, so Arabic output is
             # in visual order. get_display() reverses it back to logical order,
             # which callers should index/store. Do not apply bidi again.
+            if return_word_box:
+                self.set_char_positions(txts, all_word_results)
             txts = reorder_bidi_for_display(txts)
 
         elapse = time.perf_counter() - start_time
@@ -161,6 +167,23 @@ class TextRecognizer:
             elapse,
             viser=VisRes(lang_type=self.cfg.lang_type, font_path=self.cfg.font_path),
         )
+
+    @staticmethod
+    def set_char_positions(
+        visual_txts: Sequence[str], word_infos: Sequence[WordInfo]
+    ) -> None:
+        for text, word_info in zip(visual_txts, word_infos):
+            positions = get_bidi_positions(text)
+            if positions is None:
+                continue
+
+            # words holds every character of text except spaces, in order.
+            char_positions = iter(
+                pos for char, pos in zip(text, positions) if not char.isspace()
+            )
+            word_info.char_positions = [
+                [next(char_positions) for _ in word] for word in word_info.words
+            ]
 
     def resize_norm_img(self, img: np.ndarray, max_wh_ratio: float) -> np.ndarray:
         img_channel, img_height, img_width = self.rec_image_shape

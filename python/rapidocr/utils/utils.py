@@ -5,7 +5,8 @@ import hashlib
 import importlib
 from pathlib import Path
 from sys import platform
-from typing import Any, List, Tuple, Union
+from typing import Any, List, Optional, Tuple, Union
+from unicodedata import bidirectional
 from urllib.parse import urlparse
 
 import cv2
@@ -30,6 +31,50 @@ def reorder_bidi_for_display(
     from bidi.algorithm import get_display  # noqa: F401
 
     return tuple([get_display(text) for text in texts])
+
+
+# Two stand-in characters for each bidi class found in recognized text.
+BIDI_MARKERS = {
+    "L": "ab",
+    "R": "\u05d0\u05d1",
+    "AL": "\u0628\u062a",
+    "AN": "\u0660\u0661",
+    "EN": "01",
+    "ES": "+-",
+    "ET": "#$",
+    "CS": ",.",
+    "NSM": "\u064b\u064c",
+    "ON": "!&",
+    "WS": " \u2003",
+}
+
+
+def get_bidi_positions(text: str) -> Optional[List[int]]:
+    """Where reorder_bidi_for_display moves each character of text.
+
+    python-bidi only looks at the bidi class of a character (0.5.x also pairs brackets,
+    so it is excluded in pyproject.toml). Each pass writes one
+    bit of every character's index with the two markers of its class, so reading the
+    markers back from the reordered text gives the index that ended up there.
+    """
+    markers = [BIDI_MARKERS.get(bidirectional(char)) for char in text]
+    if None in markers:
+        return None
+
+    passes = tuple(
+        "".join(pair[i >> bit & 1] for i, pair in enumerate(markers))
+        for bit in range(len(text).bit_length())
+    )
+    ones = {pair[1] for pair in BIDI_MARKERS.values()}
+    sources = [0] * len(text)
+    for bit, reordered in enumerate(reorder_bidi_for_display(passes)):
+        for position, char in enumerate(reordered):
+            sources[position] |= (char in ones) << bit
+
+    positions = [0] * len(text)
+    for position, source in enumerate(sources):
+        positions[source] = position
+    return positions
 
 
 def filter_by_indices(
