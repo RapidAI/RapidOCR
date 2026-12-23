@@ -4,11 +4,14 @@
 from pathlib import Path
 
 import cv2
+import numpy as np
+from omegaconf import OmegaConf
 from pytest import mark
 
 root_dir = Path(__file__).resolve().parent.parent
 
 from rapidocr import EngineType, ModelType, OCRVersion, RapidOCR
+from rapidocr.ch_ppocr_cls import main as classifier_module
 
 tests_dir = root_dir / "tests" / "test_files"
 img_path = tests_dir / "ch_en_num.jpg"
@@ -51,6 +54,31 @@ def test_ppocrv5_cls_server():
 
     assert result.cls_res is not None
     assert result.cls_res[0][0] == "180"
+
+
+def test_ppocrv4_cls_keeps_context_for_moderately_wide_line(monkeypatch):
+    monkeypatch.setattr(classifier_module, "get_engine", lambda _: lambda _: None)
+    classifier = classifier_module.TextClassifier(
+        OmegaConf.create(
+            {
+                "engine_type": EngineType.ONNXRUNTIME,
+                "ocr_version": OCRVersion.PPOCRV4,
+                "cls_batch_num": 1,
+                "cls_thresh": 0.9,
+                "label_list": ["0", "180"],
+            }
+        )
+    )
+    _, height, width = classifier.cls_image_shape
+    line = np.zeros((height, 2 * width, 3), dtype=np.uint8)
+    line[:, : width // 2] = 255
+    line[:, -width // 2 :] = 255
+
+    normalized = classifier.resize_norm_img(line)
+
+    np.testing.assert_array_equal(normalized[:, :, 0], 1)
+    np.testing.assert_array_equal(normalized[:, :, -1], 1)
+    np.testing.assert_array_equal(normalized[:, :, width // 2], -1)
 
 
 def test_ppocrv4_cls_long_line():
