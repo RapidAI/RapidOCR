@@ -4,6 +4,7 @@
 from types import SimpleNamespace
 
 import numpy as np
+import pytest
 import rapidocr.main as main_module
 from rapidocr import RapidOCR
 from rapidocr.ch_ppocr_det import TextDetOutput
@@ -73,3 +74,23 @@ def test_resize_ratios_map_boxes_after_both_size_limits():
         mapped,
         [[[125, 25], [250, 25], [250, 50], [125, 50]]],
     )
+
+
+@pytest.mark.parametrize(
+    "shape, min_side_len, expected",
+    [
+        ((22, 4351), 30, (32, 1984)),
+        ((20, 2500), 30, (32, 1984)),
+        ((17, 2001), 30, (32, 1984)),
+        ((5, 100), 10, (32, 192)),
+    ],
+)
+def test_resize_keeps_side_at_least_32_for_extreme_aspect_ratios(
+    shape, min_side_len, expected
+):
+    original = np.zeros((*shape, 3), dtype=np.uint8)
+    resized, _, _ = resize_image_within_bounds(
+        original, min_side_len, max_side_len=2000
+    )
+
+    assert resized.shape[:2] == expected
