@@ -15,7 +15,7 @@
 # @Author: SWHL
 # @Contact: liekkaskono@163.com
 import time
-from typing import Any, Dict
+from typing import Any, Dict, Optional
 
 import numpy as np
 
@@ -46,7 +46,12 @@ class TextDetector:
 
         self.session = get_engine(cfg.engine_type)(cfg)
 
-    def __call__(self, img: np.ndarray) -> TextDetOutput:
+    def __call__(
+        self,
+        img: np.ndarray,
+        box_thresh: Optional[float] = None,
+        unclip_ratio: Optional[float] = None,
+    ) -> TextDetOutput:
         start_time = time.perf_counter()
 
         if img is None:
@@ -59,7 +64,12 @@ class TextDetector:
             return TextDetOutput()
 
         preds = self.session(prepro_img)
-        boxes, scores = self.postprocess_op(preds, ori_img_shape)
+        post_kwargs = {
+            k: v
+            for k, v in (("box_thresh", box_thresh), ("unclip_ratio", unclip_ratio))
+            if v is not None
+        }
+        boxes, scores = self.postprocess_op(preds, ori_img_shape, **post_kwargs)
         if len(boxes) < 1:
             return TextDetOutput()
 
