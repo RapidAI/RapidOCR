@@ -133,3 +133,12 @@ def test_rtl_line_without_khatt_is_drawn_by_pillow(monkeypatch):
         32,
     )
     assert ink_box(img)[0] >= 20
+
+
+def test_font_path_is_used_without_lang_type(monkeypatch, tmp_path):
+    monkeypatch.setattr(
+        vis_res.DownloadFile, "run", lambda *args: pytest.fail("font downloaded")
+    )
+    font_path = tmp_path / "custom.ttf"
+
+    assert vis_res.VisRes(font_path=str(font_path)).font_path == str(font_path)
