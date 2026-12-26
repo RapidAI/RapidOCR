@@ -3,12 +3,15 @@
 # @Contact: liekkaskono@163.com
 from pathlib import Path
 
+import numpy as np
 import pytest
 from PIL import Image, ImageDraw, ImageOps
 
 root_dir = Path(__file__).resolve().parent.parent
 
 from rapidocr import LangRec, ModelType, OCRVersion, RapidOCR
+from rapidocr.ch_ppocr_cls import TextClassifier
+from rapidocr.ch_ppocr_cls.utils import ClsPostProcess
 from rapidocr.utils import vis_res
 
 tests_dir = root_dir / "tests" / "test_files"
@@ -40,6 +43,26 @@ def test_vis_only_cls(engine):
     result = engine(img_path, use_det=False, use_cls=True, use_rec=False)
     vis_img = result.vis()
     assert vis_img.shape[2] == 3
+
+
+def test_vis_cls_keeps_crops_below_threshold_upright(monkeypatch):
+    classifier = object.__new__(TextClassifier)
+    classifier.cls_image_shape = [3, 48, 192]
+    classifier.crop_long_lines = False
+    classifier.cls_batch_num = 2
+    classifier.cls_thresh = 0.9
+    classifier.postprocess_op = ClsPostProcess(["0", "180"])
+    classifier.session = lambda batch: np.array([[0.4, 0.6], [0.05, 0.95]])
+    drawn = []
+    monkeypatch.setattr(
+        vis_res.VisRes, "draw_rec_res", lambda self, imgs, *args: drawn.extend(imgs)
+    )
+    imgs = [np.arange(w * 48 * 3).reshape(48, w, 3).astype(np.uint8) for w in (60, 90)]
+
+    classifier(imgs).vis()
+
+    np.testing.assert_array_equal(drawn[0], imgs[0])
+    np.testing.assert_array_equal(drawn[1], imgs[1])
 
 
 def test_vis_det_cls_rec(engine):
