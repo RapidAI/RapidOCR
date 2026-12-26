@@ -82,7 +82,12 @@ class TextClassifier:
                     )
 
         elapse = time.perf_counter() - start_time
-        return TextClsOutput(img_list=img_list, cls_res=cls_res, elapse=elapse)
+        return TextClsOutput(
+            img_list=img_list,
+            cls_res=cls_res,
+            elapse=elapse,
+            cls_thresh=self.cls_thresh,
+        )
 
     def resize_norm_img(self, img: np.ndarray) -> np.ndarray:
         img_c, img_h, img_w = self.cls_image_shape

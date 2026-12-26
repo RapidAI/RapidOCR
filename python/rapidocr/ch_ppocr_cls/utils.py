@@ -28,6 +28,7 @@ class TextClsOutput:
     img_list: Optional[List[np.ndarray]] = None
     cls_res: Optional[List[Tuple[str, float]]] = None
     elapse: Optional[float] = None
+    cls_thresh: float = 0.0
 
     def __len__(self):
         if self.img_list is None:
@@ -42,7 +43,10 @@ class TextClsOutput:
         vis = VisRes()
 
         txts = [f"{txt} {score:.2f}" for txt, score in self.cls_res]
-        img_degrees, scores = list(zip(*self.cls_res))
+        _, scores = list(zip(*self.cls_res))
+        img_degrees = [
+            label if score > self.cls_thresh else "0" for label, score in self.cls_res
+        ]
 
         raw_img_list = self.restore_image_orientation(self.img_list, img_degrees)
         vis_img = vis.draw_rec_res(raw_img_list, txts, list(scores))
