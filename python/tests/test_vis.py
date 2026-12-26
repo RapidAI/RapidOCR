@@ -3,6 +3,8 @@
 # @Contact: liekkaskono@163.com
 from pathlib import Path
 
+import cv2
+import numpy as np
 import pytest
 from PIL import Image, ImageDraw, ImageOps
 
@@ -26,6 +28,49 @@ def test_vis_only_det(engine):
     result = engine(img_path, use_det=True, use_cls=False, use_rec=False)
     vis_img = result.vis()
     assert vis_img.shape[2] == 3
+
+
+def test_vis_only_det_preserves_original_image_after_resize(engine):
+    img = cv2.imread(str(tests_dir / "ch_en_num.jpg"))
+    big_img = cv2.resize(img, None, fx=6, fy=6)
+    ori_copy = big_img.copy()
+
+    result = engine(big_img, use_det=True, use_cls=False, use_rec=False)
+    vis_img = result.vis()
+
+    assert result.boxes is not None and len(result.boxes) > 0
+    assert result.img.shape == big_img.shape
+    assert vis_img.shape == big_img.shape
+    assert np.array_equal(big_img, ori_copy)
+    assert not np.array_equal(vis_img, ori_copy)
+
+
+def test_vis_only_det_preserves_original_image_after_padding(engine):
+    crop = cv2.imread(str(tests_dir / "text_rec.jpg"))
+    h, w = crop.shape[:2]
+    wide_img = np.full((h, max(w, h * 10), 3), 255, dtype=np.uint8)
+    wide_img[:, :w] = crop
+    ori_copy = wide_img.copy()
+
+    result = engine(wide_img, use_det=True, use_cls=False, use_rec=False)
+    vis_img = result.vis()
+
+    assert result.boxes is not None and len(result.boxes) > 0
+    assert result.img.shape == wide_img.shape
+    assert vis_img.shape == wide_img.shape
+    assert np.array_equal(wide_img, ori_copy)
+    assert not np.array_equal(vis_img, ori_copy)
+
+
+def test_draw_dt_boxes_does_not_mutate_input_array():
+    img = np.full((100, 200, 3), 255, dtype=np.uint8)
+    ori_copy = img.copy()
+    boxes = np.array([[[10, 10], [100, 10], [100, 50], [10, 50]]], dtype=np.float32)
+
+    vis_img = vis_res.VisRes().draw_dt_boxes(img, boxes, [0.95])
+
+    assert np.array_equal(img, ori_copy)
+    assert not np.array_equal(vis_img, ori_copy)
 
 
 def test_vis_only_rec(engine):
