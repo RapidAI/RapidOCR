@@ -142,6 +142,13 @@ def test_cli_lang_type_passed_to_engine(monkeypatch):
     assert captured_params["Rec.lang_type"] == LangRec.JAPAN
 
 
+@mark.parametrize("task", ["det", "rec"])
+def test_cli_list_langs_without_mobile_models(capsys, task):
+    main(shlex.split(f"--list-langs --task {task} --ocr_version PP-OCRv6"))
+
+    assert {"ch", "en", "japan"} <= set(capsys.readouterr().out.split())
+
+
 def test_cli_vis_empty_result(monkeypatch, tmp_path):
     class DummyRapidOCR:
         def __init__(self, params=None):
