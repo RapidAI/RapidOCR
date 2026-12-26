@@ -1,14 +1,12 @@
 # -*- encoding: utf-8 -*-
 # Unit tests for the rec-logits reduction introduced in PR #757.
 # These tests deliberately avoid downloading models or requiring a GPU.
-import sys
 from pathlib import Path
 
 import numpy as np
 import pytest
 
 root_dir = Path(__file__).resolve().parent.parent
-sys.path.append(str(root_dir))
 
 from rapidocr.ch_ppocr_rec.utils import CTCLabelDecode
 from rapidocr.inference_engine.base import InferSession

@@ -147,6 +147,9 @@ class TextRecognizer:
         txts, scores = list(zip(*all_line_results))
 
         if normalize_lang(self.cfg.lang_type) in RTL_LANGS:
+            # The recognizer reads the image left-to-right, so Arabic output is
+            # in visual order. get_display() reverses it back to logical order,
+            # which callers should index/store. Do not apply bidi again.
             txts = reorder_bidi_for_display(txts)
 
         elapse = time.perf_counter() - start_time

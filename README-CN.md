@@ -132,7 +132,6 @@ RapidOCR 是一个基于 Apache2.0 许可的开源项目，其持续开发之所
 
 |Sponsors|Application|Introduction|
 |:---:|:---:|:---|
-|<img src="https://raw.githubusercontent.com/RapidAI/RapidOCRDocs-Assets/main/images/cf/81/cf81416c9356063e2fe7349347388f7089555981a8bea70045f02128a9dca406.jpg" width=65 height=65 style="border-radius: 19px; border: none;">|[无限星河](https://infistar.cc/)|Claude、GPT、Gemini、Grok、DeepSeek 等 200+ 官方纯血模型，一个 Key 搞定。低至官方 0.1 折（省 99%），上千线路安全冗余自动切换，每个模型都能验真，适合 OCR 识别后直接接大模型做文档总结与提取。RapidOCR 用户通过[专属链接](https://www.infistar.cc/register?aff=6K7TCVJX&ref_source=link)注册直接送 ¥5。|
 |<img src="https://github.com/RapidAI/RapidOCR/releases/download/v1.1.0/Quicker.jpg" width=65 height=65  style="border-radius: 12px; border: none;"/>|[Quicker](https://getquicker.net/)|您的指尖工作箱|
 
 #### 支持者
@@ -190,6 +189,14 @@ RapidOCR 是一个基于 Apache2.0 许可的开源项目，其持续开发之所
 
 ### ⚖️ 开源许可证
 
-OCR 模型版权归百度所有，其他工程代码版权归本仓库所有者所有。
+### 源代码
 
-该项目采用 [Apache 2.0 license](../LICENSE) 开源许可证。
+RapidOCR 源代码及工程组件版权归 RapidOCR 作者所有，依据 Apache 2.0 许可证发布。详见 [LICENSE](./LICENSE)。
+
+### 模型
+
+随包附带及托管的 OCR 模型文件源自 PaddleOCR 官方模型。上游模型权重的版权归百度及/或对应的 PaddleOCR 权利方所有。
+
+对应的上游模型以 Apache 2.0 许可证分发。由 RapidOCR 转换得到的模型产物（包括 ONNX 格式文件），依照相同许可证条款再分发。
+
+RapidOCR 不主张拥有上游模型权重的所有权。各模型对应的来源、哈希值、权属说明与转换信息记录在 [MODEL_LICENSES.md](./python/MODEL_LICENSES.md) 中。

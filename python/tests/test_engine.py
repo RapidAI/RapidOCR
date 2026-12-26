@@ -7,7 +7,6 @@ from pathlib import Path
 from pytest import mark
 
 root_dir = Path(__file__).resolve().parent.parent
-sys.path.append(str(root_dir))
 
 from rapidocr import EngineType, LangRec, ModelType, OCRVersion, RapidOCR
 from rapidocr.utils.utils import import_package

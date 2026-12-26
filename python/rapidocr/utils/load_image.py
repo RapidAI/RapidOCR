@@ -4,12 +4,12 @@
 from ctypes import string_at
 from io import BytesIO
 from pathlib import Path
-from typing import Any, Optional, Union
+from typing import Any, Optional, Tuple, Union
 
 import cv2
 import numpy as np
 import requests
-from PIL import Image, ImageOps, UnidentifiedImageError
+from PIL import Image, ImageOps
 
 from .utils import is_url
 
@@ -47,6 +47,7 @@ class RawMemoryImage:
 InputType = Union[
     str, np.ndarray, bytes, Path, Image.Image, MemoryImage, RawMemoryImage
 ]
+_NEEDS_RGB_TO_BGR_INPUTS = (str, Path, bytes, Image.Image)
 
 
 class LoadImage:
@@ -59,43 +60,37 @@ class LoadImage:
                 f"The img type {type(img)} does not in {InputType.__args__}"
             )
 
-        origin_img_type = type(img)
-        img = self.load_img(img)
-        img = self.convert_img(img, origin_img_type)
-        return img
+        needs_rgb_to_bgr = isinstance(img, _NEEDS_RGB_TO_BGR_INPUTS)
+        return self.convert_img(self.load_img(img), needs_rgb_to_bgr=needs_rgb_to_bgr)
 
     def load_img(self, img: InputType) -> np.ndarray:
         if isinstance(img, (str, Path)):
+            label = f"cannot decode image file {img}"
             if is_url(str(img)):
-                img = Image.open(requests.get(img, stream=True, timeout=60).raw)
-            else:
-                self.verify_exist(img)
-                img = Image.open(img)
-
-            img = self.exif_transpose(img)
-
-            try:
-                img = self.img_to_ndarray(img)
-            except UnidentifiedImageError as e:
-                raise LoadImageError(f"cannot identify image file {img}") from e
-            return img
+                try:
+                    with requests.get(img, stream=True, timeout=60) as response:
+                        response.raise_for_status()
+                        # Pillow reads raw stream, bypassing requests' content decoding.
+                        response.raw.decode_content = True
+                        return self._decode_image(response.raw, label)
+                except requests.RequestException as e:
+                    raise LoadImageError(
+                        f"Failed to load image from URL {img}: {e}"
+                    ) from e
+            self.verify_exist(img)
+            return self._decode_image(img, label)
 
         if isinstance(img, bytes):
-            img = self.exif_transpose(Image.open(BytesIO(img)))
-            img = self.img_to_ndarray(img)
-            return img
+            return self._decode_image(BytesIO(img), "cannot decode image from bytes")
 
         if isinstance(img, np.ndarray):
             return img
 
         if isinstance(img, Image.Image):
-            return self.img_to_ndarray(self.exif_transpose(img))
+            return self._decode_image(img, "cannot decode image from PIL.Image")
 
         if isinstance(img, MemoryImage):
-            try:
-                return self.load_memory_image(img)
-            except Exception as e:
-                raise LoadImageError("MemoryImage loading failed.") from e
+            return self.load_memory_image(img)
 
         if isinstance(img, RawMemoryImage):
             try:
@@ -104,6 +99,14 @@ class LoadImage:
                 raise LoadImageError(f"RawMemoryImage loading failed: {e}") from e
 
         raise LoadImageError(f"{type(img)} is not supported!")
+
+    def _decode_image(self, source: Any, label: str) -> np.ndarray:
+        """Decode a PIL-readable source into an RGB-ordered ndarray."""
+        try:
+            opened = source if isinstance(source, Image.Image) else Image.open(source)
+            return self.img_to_ndarray(self.exif_transpose(opened))
+        except Exception as e:
+            raise LoadImageError(f"{label}: {e}") from e
 
     @staticmethod
     def verify_exist(file_path: Union[str, Path]):
@@ -128,12 +131,22 @@ class LoadImage:
         # The raw arrays of these modes hold palette indices or ink values,
         # not the colours later steps expect.
         if img.mode == "P":
-            img = img.convert("RGBA")
+            img = img.convert("RGBA" if "transparency" in img.info else "RGB")
         elif img.mode == "CMYK":
             img = img.convert("RGB")
         return np.array(img)
 
-    def convert_img(self, img: np.ndarray, origin_img_type: Any) -> np.ndarray:
+    def convert_img(
+        self, img: np.ndarray, needs_rgb_to_bgr: bool = False
+    ) -> np.ndarray:
+        if isinstance(needs_rgb_to_bgr, type):  # 兼容旧调用方传类型对象
+            needs_rgb_to_bgr = issubclass(
+                needs_rgb_to_bgr, (str, Path, bytes, Image.Image)
+            )
+
+        if img.dtype.kind == "u" and img.dtype.itemsize == 2:
+            img = self.uint16_to_uint8(img)
+
         if img.ndim == 2:
             return cv2.cvtColor(img, cv2.COLOR_GRAY2BGR)
 
@@ -146,7 +159,7 @@ class LoadImage:
                 return self.cvt_two_to_three(img)
 
             if channel == 3:
-                if issubclass(origin_img_type, (str, Path, bytes, Image.Image)):
+                if needs_rgb_to_bgr:
                     return cv2.cvtColor(img, cv2.COLOR_RGB2BGR)
                 return img
 
@@ -160,70 +173,116 @@ class LoadImage:
         raise LoadImageError(f"The ndim({img.ndim}) of the img is not in [2, 3]")
 
     @staticmethod
-    def cvt_two_to_three(img: np.ndarray) -> np.ndarray:
-        """gray + alpha → BGR"""
-        img_gray = img[..., 0]
-        img_bgr = cv2.cvtColor(img_gray, cv2.COLOR_GRAY2BGR)
+    def uint16_to_uint8(img: np.ndarray) -> np.ndarray:
+        """Convert unsigned 16-bit images to 8-bit for OCR.
 
-        img_alpha = img[..., 1]
-        not_a = cv2.bitwise_not(img_alpha)
-        not_a = cv2.cvtColor(not_a, cv2.COLOR_GRAY2BGR)
+        16-bit images (PIL mode I;16, cv2.IMREAD_UNCHANGED) can hold values
+        up to 65535, but the models expect 0-255. Values are scaled by the
+        image maximum, not by a fixed 65535, so 12-bit data in a 16-bit
+        container keeps its contrast. Full-range data maps exactly
+        (v * 257 -> v), but an image whose brightest pixel is below 65535 is
+        stretched: the result differs from cv2.imread(..., IMREAD_COLOR),
+        which keeps the high byte. Arrays already within 0-255 are only cast.
 
-        new_img = cv2.bitwise_and(img_bgr, img_bgr, mask=img_alpha)
-        new_img = cv2.add(new_img, not_a)
-        return new_img
+        The maximum is taken over all channels, alpha included. If color and
+        alpha use different effective bit depths, both are scaled by that
+        single maximum; scale them separately before calling this helper if
+        that is not wanted.
+        """
+        max_val = int(img.max()) if img.size else 0
+        if max_val <= 255:
+            return img.astype(np.uint8)
+        img = img.astype(np.uint32) * 255 + max_val // 2
+        return (img // max_val).astype(np.uint8)
 
     @staticmethod
-    def cvt_four_to_three(img: np.ndarray) -> np.ndarray:
-        """自动调整背景颜色，以增强文字对比度"""
+    def cvt_two_to_three(
+        img: np.ndarray, bg_color: Optional[Tuple[int, int, int]] = None
+    ) -> np.ndarray:
+        """gray + alpha → BGR, composited on white by default (#782)."""
+        if img.dtype != np.uint8:
+            raise LoadImageError("Expected an 8-bit grayscale image with alpha")
 
-        rgb = img[:, :, :3]  # shape (H, W, 3)
-        alpha = img[:, :, 3]  # shape (H, W)
+        gray, alpha = cv2.split(img)
+        rgb = cv2.cvtColor(gray, cv2.COLOR_GRAY2RGB)
+        chosen = LoadImage._normalize_bg_color(
+            (255, 255, 255) if bg_color is None else bg_color
+        )
+        return LoadImage._blend_alpha_to_bgr(rgb, alpha, chosen)
 
-        # 获取非透明区域的 RGB 像素
-        mask = alpha > 0
-        non_transparent_rgb = rgb[mask]  # shape (N, 3)
-        if non_transparent_rgb.size == 0:
-            # 全透明图像：默认用白色背景
-            bg_color = (255, 255, 255)
-        else:
-            # 使用加权灰度公式计算亮度均值
-            # luminance = 0.299*R + 0.587*G + 0.114*B
-            r, g, b = (
-                non_transparent_rgb[:, 0],
-                non_transparent_rgb[:, 1],
-                non_transparent_rgb[:, 2],
-            )
-            luminance = 0.299 * r + 0.587 * g + 0.114 * b
-            avg_luminance = np.mean(luminance)
+    @staticmethod
+    def cvt_four_to_three(
+        img: np.ndarray, bg_color: Optional[Tuple[int, int, int]] = None
+    ) -> np.ndarray:
+        """rgb + alpha → BGR; background comes from the most opaque pixels by default."""
+        if img.dtype != np.uint8:
+            raise LoadImageError("Expected an 8-bit RGBA image")
 
-            # 根据平均亮度选择高对比度背景
-            bg_color = (255, 255, 255) if avg_luminance < 128 else (0, 0, 0)
+        rgb = img[:, :, :3]
+        alpha = img[:, :, 3]
+        chosen = LoadImage._normalize_bg_color(
+            LoadImage._pick_rgba_background(rgb, alpha)
+            if bg_color is None
+            else bg_color
+        )
+        return LoadImage._blend_alpha_to_bgr(rgb, alpha, chosen)
 
-        # 构建背景图像
-        background = np.full_like(rgb, bg_color, dtype=np.uint8)
+    @staticmethod
+    def _normalize_bg_color(bg_color: Tuple[int, int, int]) -> Tuple[int, int, int]:
+        try:
+            normalized = tuple(int(c) for c in bg_color)
+        except (TypeError, ValueError) as e:
+            raise LoadImageError("bg_color must be a 3-tuple of ints") from e
 
-        # 合成：前景 = rgb * (alpha/255), 背景 = bg * (1 - alpha/255)
-        alpha_norm = alpha.astype(np.float32) / 255.0
-        foreground_blend = rgb.astype(np.float32) * alpha_norm[..., None]
-        background_blend = background.astype(np.float32) * (1.0 - alpha_norm)[..., None]
+        if len(normalized) != 3 or any(not 0 <= c <= 255 for c in normalized):
+            raise LoadImageError("bg_color must be a 3-tuple of ints in 0..255")
+        return normalized
 
-        blended = (foreground_blend + background_blend).astype(np.uint8)
+    @staticmethod
+    def _pick_rgba_background(
+        rgb: np.ndarray, alpha: np.ndarray
+    ) -> Tuple[int, int, int]:
+        """Pick a contrasting background from the most opaque pixels.
 
+        Low-alpha halos must not decide the background: a bright, faint halo
+        would otherwise flip the whole image to black and erase dark text.
+        Fully transparent images keep a white background.
+        """
+        max_alpha = int(alpha.max()) if alpha.size else 0
+        if max_alpha == 0:
+            return (255, 255, 255)
+
+        pixels = rgb[alpha == max_alpha]
+        luminance = 0.299 * pixels[:, 0] + 0.587 * pixels[:, 1] + 0.114 * pixels[:, 2]
+        return (255, 255, 255) if luminance.mean() < 128 else (0, 0, 0)
+
+    @staticmethod
+    def _blend_alpha_to_bgr(
+        rgb: np.ndarray, alpha: np.ndarray, bg_color: Tuple[int, int, int]
+    ) -> np.ndarray:
+        """Composite RGB + alpha onto bg_color and return BGR.
+
+        Uses integer floor arithmetic so results do not depend on OpenCV's
+        uint8 rounding in cv2.multiply (which differs across versions).
+        """
+        rgb_u16 = rgb.astype(np.uint16)
+        alpha_u16 = alpha.astype(np.uint16)[..., None]
+        bg_u16 = np.asarray(bg_color, dtype=np.uint16).reshape(1, 1, 3)
+
+        foreground = (rgb_u16 * alpha_u16) // 255
+        background = (bg_u16 * (255 - alpha_u16)) // 255
+        blended = (foreground + background).astype(np.uint8)
         return cv2.cvtColor(blended, cv2.COLOR_RGB2BGR)
 
     def load_memory_image(self, img: MemoryImage) -> np.ndarray:
         if img.address <= 0 or img.length <= 0:
-            raise LoadImageError("invalid memory address or length")
+            raise LoadImageError(
+                "MemoryImage loading failed: invalid memory address or length"
+            )
 
         encoded = string_at(img.address, img.length)
-        arr = np.frombuffer(encoded, dtype=np.uint8)
-        result = cv2.imdecode(arr, cv2.IMREAD_COLOR)
-
-        if result is None:
-            raise LoadImageError("cannot decode image from memory")
-
-        return result
+        decoded = self._decode_image(BytesIO(encoded), "MemoryImage loading failed")
+        return self.convert_img(decoded, needs_rgb_to_bgr=True)
 
     @staticmethod
     def load_raw_memory_image(img: RawMemoryImage) -> np.ndarray:
