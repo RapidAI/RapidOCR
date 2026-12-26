@@ -486,7 +486,7 @@ def parse_args(arg_list: Optional[List[str]] = None):
         "--ocr_version", choices=[x.value for x in OCRVersion], default="PP-OCRv5"
     )
     parser.add_argument(
-        "--model_type", choices=[x.value for x in ModelType], default="mobile"
+        "--model_type", choices=[x.value for x in ModelType], default=None
     )
     parser.add_argument("-vis", "--vis_res", action="store_true", default=False)
     parser.add_argument("--vis_save_dir", type=Path, default=".")
@@ -524,13 +524,13 @@ def main(arg_list: Optional[List[str]] = None):
     args = parse_args(arg_list)
 
     if args.list_langs:
-        print(
-            "\n".join(
-                RapidOCR.list_supported_langs(
-                    args.task, args.ocr_version, args.model_type
-                )
-            )
+        langs = RapidOCR.list_supported_langs(
+            args.task, args.ocr_version, args.model_type or "mobile"
         )
+        # PP-OCRv6 has no mobile models.
+        if not langs and args.model_type is None:
+            langs = RapidOCR.list_supported_langs(args.task, args.ocr_version)
+        print("\n".join(langs))
         return
 
     if args.command == "config":
