@@ -57,7 +57,7 @@ def get_font_path(
         logger=logger,
     )
 
-    if lang_type is None:
+    if lang_type is None and font_path is None:
         # 没有指定语种，用默认字体文件
         DownloadFile.run(default_input_params)
         return str(DEFAULT_FONT_PATH)
