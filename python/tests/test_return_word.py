@@ -114,3 +114,45 @@ def test_word_conf_from_own_chars(
 
     words = [(txt, conf) for txt, conf, _ in rec_res.word_results[0]]
     assert words == expected
+
+
+@mark.parametrize(
+    "single, expected",
+    [
+        (False, [("e\u0301x", 0.75), ("कि", 0.6)]),
+        (True, [("e\u0301", 0.8), ("x", 0.7), ("कि", 0.6)]),
+    ],
+)
+def test_word_boxes_keep_dictionary_tokens_aligned(single, expected):
+    # Each accented or vowel-marked entry occupies one CTC step.
+    decoder = CTCLabelDecode(character=["e\u0301", "x", "कि"])
+    indices = np.array([[0, 1, 1, 0, 2, 4, 0, 3, 0]])
+    scores = np.array([[1, 0.8, 0.2, 1, 0.7, 0.99, 1, 0.6, 1]])
+    lines, infos = decoder((indices, scores), return_word_box=True)
+
+    assert lines == [("e\u0301x कि", 0.7725)]
+    assert infos[0].word_cols == [[1, 4], [7]]
+    assert infos[0].char_confs == [[0.8, 0.7], [0.6]]
+    box = np.array([[0, 0], [360, 0], [360, 48], [0, 48]])
+    texts, boxes, confs = CalRecBoxes().cal_ocr_word_box(
+        lines[0][0], box, infos[0], single
+    )
+    assert list(zip(texts, confs)) == expected
+    assert len(boxes) == len(expected)
+
+
+def test_single_token_width_is_independent_of_unicode_composition():
+    decoder = CTCLabelDecode(character=["é", "e\u0301"])
+    indices = np.array([[0, 1, 0], [0, 2, 0]])
+    lines, infos = decoder(
+        (indices, np.ones_like(indices, dtype=float)),
+        return_word_box=True,
+        wh_ratio_list=(1.0, 1.0),
+    )
+    box = np.array([[0, 0], [120, 0], [120, 36], [0, 36]])
+    boxes = []
+    for (text, _), info in zip(lines, infos):
+        words, word_boxes, _ = CalRecBoxes().cal_ocr_word_box(text, box, info)
+        assert words == [text]
+        boxes.append(word_boxes)
+    assert boxes[0] == boxes[1]

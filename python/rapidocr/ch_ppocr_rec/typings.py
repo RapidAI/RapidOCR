@@ -76,3 +76,5 @@ class WordInfo:
     line_txt_len: float = 0.0
     confs: List[float] = field(default_factory=list)
     char_confs: List[List[float]] = field(default_factory=list)
+    # Number of decoded dictionary entries, including spaces.
+    token_count: Optional[int] = None
