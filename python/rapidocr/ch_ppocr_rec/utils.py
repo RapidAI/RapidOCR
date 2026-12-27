@@ -2,7 +2,7 @@
 # @Author: SWHL
 # @Contact: liekkaskono@163.com
 from pathlib import Path
-from typing import Any, List, Optional, Tuple, Union
+from typing import Any, List, Optional, Sequence, Tuple, Union
 
 import numpy as np
 
@@ -121,15 +121,18 @@ class CTCLabelDecode:
             result_list.append((text, np.mean(conf_list).round(5).tolist()))
 
             if return_word_box:
-                rec_word_info = self.get_word_info(text, selection)
+                # A dictionary entry can contain several Unicode code points,
+                # but it has only one CTC column and one confidence score.
+                rec_word_info = self.get_word_info(char_list, selection)
                 rec_word_info.line_txt_len = (
                     len(token_indices) * wh_ratio_list[batch_idx] / max_wh_ratio
                 )
                 rec_word_info.confs = conf_list
 
-                # words holds every character of text except spaces, in order.
                 char_confs = iter(
-                    conf for char, conf in zip(text, conf_list) if not char.isspace()
+                    conf
+                    for token, conf in zip(char_list, conf_list)
+                    if token and not token.isspace()
                 )
                 rec_word_info.char_confs = [
                     [next(char_confs) for _ in word] for word in rec_word_info.words
@@ -138,9 +141,9 @@ class CTCLabelDecode:
         return result_list, result_words_list
 
     @staticmethod
-    def get_word_info(text: str, selection: np.ndarray) -> WordInfo:
+    def get_word_info(text: Sequence[str], selection: np.ndarray) -> WordInfo:
         """
-        Group the decoded characters and record the corresponding decoded positions.
+        Group decoded dictionary entries and record their CTC positions.
         from https://github.com/PaddlePaddle/PaddleOCR/blob/fbba2178d7093f1dffca65a5b963ec277f1a6125/ppocr/postprocess/rec_postprocess.py#L70
         """
         word_list = []
@@ -160,7 +163,7 @@ class CTCLabelDecode:
 
         state = None
         for c_i, char in enumerate(text):
-            if char.isspace():
+            if not char or char.isspace():
                 if word_content:
                     word_list.append(word_content)
                     word_col_list.append(word_col_content)
@@ -190,7 +193,12 @@ class CTCLabelDecode:
             word_col_list.append(word_col_content)
             state_list.append(state)
 
-        return WordInfo(words=word_list, word_cols=word_col_list, word_types=state_list)
+        return WordInfo(
+            words=word_list,
+            word_cols=word_col_list,
+            word_types=state_list,
+            token_count=len(text),
+        )
 
     @staticmethod
     def get_ignored_tokens() -> List[int]:

@@ -133,7 +133,10 @@ class CalRecBoxes:
             char_widths.append(avg_width)
 
         avg_char_width = self.calc_all_char_avg_width(
-            char_widths, bbox_points[0], bbox_points[2], len(rec_txt)
+            char_widths,
+            bbox_points[0],
+            bbox_points[2],
+            word_info.token_count or len(rec_txt),
         )
 
         if is_all_en_num and not return_single_char_box:
