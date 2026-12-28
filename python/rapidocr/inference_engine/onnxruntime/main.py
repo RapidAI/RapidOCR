@@ -81,6 +81,14 @@ class OrtInferSession(InferSession):
         sess_opt.enable_cpu_mem_arena = cfg.enable_cpu_mem_arena
         sess_opt.graph_optimization_level = GraphOptimizationLevel.ORT_ENABLE_ALL
 
+        allow_spinning = cfg.get("intra_op_allow_spinning")
+        if allow_spinning is not None:
+            if not isinstance(allow_spinning, bool):
+                raise TypeError("intra_op_allow_spinning must be a boolean or null")
+            sess_opt.add_session_config_entry(
+                "session.intra_op.allow_spinning", "1" if allow_spinning else "0"
+            )
+
         cpu_nums = os.cpu_count()
         intra_op_num_threads = cfg.get("intra_op_num_threads", -1)
         if intra_op_num_threads != -1 and 1 <= intra_op_num_threads <= cpu_nums:
