@@ -67,6 +67,7 @@ def test_default_onnxruntime_engine_config(default_cfg):
 
     assert cfg.intra_op_num_threads == -1
     assert cfg.inter_op_num_threads == -1
+    assert cfg.intra_op_allow_spinning is None
     assert cfg.enable_cpu_mem_arena is False
     assert cfg.cpu_ep_cfg.arena_extend_strategy == "kSameAsRequested"
     assert cfg.use_cuda is False
@@ -86,6 +87,39 @@ def test_default_onnxruntime_engine_config(default_cfg):
     assert cfg.coreml_ep_cfg.ModelFormat == "MLProgram"
     assert cfg.coreml_ep_cfg.MLComputeUnits == "ALL"
     assert cfg.coreml_ep_cfg.ModelCacheDirectory == "/tmp/RapidOCR"
+
+
+@pytest.mark.parametrize("enabled, expected", [(False, "0"), (True, "1")])
+def test_onnxruntime_intra_op_spinning(default_cfg, enabled, expected):
+    from rapidocr.inference_engine.onnxruntime import OrtInferSession
+
+    ParseParams.update_batch(
+        default_cfg, {"EngineConfig.onnxruntime.intra_op_allow_spinning": enabled}
+    )
+    opts = OrtInferSession._init_sess_opts(default_cfg.EngineConfig.onnxruntime)
+    assert opts.get_session_config_entry("session.intra_op.allow_spinning") == expected
+    assert opts.enable_cpu_mem_arena is False
+
+
+@pytest.mark.parametrize("omit_key", [True, False])
+def test_onnxruntime_preserves_spinning_default(default_cfg, omit_key):
+    from rapidocr.inference_engine.onnxruntime import OrtInferSession
+
+    cfg = default_cfg.EngineConfig.onnxruntime
+    if omit_key:
+        del cfg.intra_op_allow_spinning
+    opts = OrtInferSession._init_sess_opts(cfg)
+    with pytest.raises(RuntimeError, match="session.intra_op.allow_spinning"):
+        opts.get_session_config_entry("session.intra_op.allow_spinning")
+
+
+def test_onnxruntime_rejects_spinning_string(default_cfg):
+    from rapidocr.inference_engine.onnxruntime import OrtInferSession
+
+    cfg = default_cfg.EngineConfig.onnxruntime
+    cfg.intra_op_allow_spinning = "false"
+    with pytest.raises(TypeError, match="intra_op_allow_spinning"):
+        OrtInferSession._init_sess_opts(cfg)
 
 
 def test_default_openvino_engine_config(default_cfg):
