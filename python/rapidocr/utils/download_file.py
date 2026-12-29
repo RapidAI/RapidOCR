@@ -30,9 +30,10 @@ class DownloadFile:
     @classmethod
     def run(cls, input_params: DownloadFileInput):
         cls.verbose = input_params.verbose
-        save_path = Path(input_params.save_path)
-        logger = input_params.logger
 
+        save_path = Path(input_params.save_path)
+
+        logger = input_params.logger
         cls._ensure_parent_dir_exists(save_path)
 
         if cls._should_skip_download(save_path, input_params.sha256, logger):
@@ -62,56 +63,68 @@ class DownloadFile:
             response.close()
 
     @staticmethod
-    def _ensure_parent_dir_exists(save_path: Path):
-        save_path.parent.mkdir(parents=True, exist_ok=True)
+    def _ensure_parent_dir_exists(path: Path):
+        path.parent.mkdir(parents=True, exist_ok=True)
 
     @classmethod
     def _should_skip_download(
-        cls, save_path: Path, sha256: Optional[str], logger: logging.Logger
+        cls, path: Path, expected_sha256: Optional[str], logger: logging.Logger
     ) -> bool:
-        if not save_path.exists():
+        if not path.exists():
             return False
 
-        if sha256 is None:
-            logger.info("%s already exists, skipping download.", save_path)
+        if expected_sha256 is None:
+            logger.info("File exists (no SHA256 provided): %s", path)
             return True
 
-        if cls.check_file_sha256(save_path, sha256):
-            logger.info("%s already exists and is valid, skipping download.", save_path)
+        if cls.check_file_sha256(path, expected_sha256):
+            if cls.verbose:
+                logger.info("File exists and is valid: %s", path)
             return True
 
-        logger.warning(
-            "%s already exists but SHA256 mismatched, re-downloading.", save_path
-        )
+        logger.warning("File exists but is invalid, will re-download: %s", path)
         return False
 
     @classmethod
-    def _make_http_request(cls, file_url: str, logger: logging.Logger):
-        logger.info("Downloading %s", file_url)
-        response = requests.get(
-            file_url, stream=True, timeout=cls.REQUEST_TIMEOUT
-        )
-        response.raise_for_status()
-        return response
+    def _make_http_request(cls, url: str, logger: logging.Logger) -> requests.Response:
+        logger.info("Initiating download from: %s", url)
+        try:
+            response = requests.get(url, stream=True, timeout=cls.REQUEST_TIMEOUT)
+            response.raise_for_status()  # Raises HTTPError for bad responses
+            return response
+        except Exception as e:
+            logger.error("Failed to download file from %s: %s", url, e)
+            raise
 
     @classmethod
-    def _save_response_with_progress(cls, response, save_path: Path, logger):
+    def _save_response_with_progress(
+        cls, response: requests.Response, save_path: Path, logger: logging.Logger
+    ) -> None:
         total_size = int(response.headers.get("content-length", 0))
-        progress_bar = tqdm(
+        logger.info("Download size: %.2f MB", total_size / 1024 / 1024)
+
+        with tqdm(
             total=total_size,
             unit="iB",
             unit_scale=True,
-            disable=not cls.verbose,
-            file=sys.stdout,
-        )
-        with open(save_path, "wb") as file, progress_bar:
-            for data in response.iter_content(chunk_size=cls.BLOCK_SIZE):
-                progress_bar.update(len(data))
-                file.write(data)
+            disable=not cls.check_is_atty(),
+        ) as progress_bar:
+            with open(save_path, "wb") as output_file:
+                for chunk in response.iter_content(chunk_size=cls.BLOCK_SIZE):
+                    progress_bar.update(len(chunk))
+                    output_file.write(chunk)
 
     @staticmethod
     def check_file_sha256(file_path: Union[str, Path], expected_sha256: str) -> bool:
         return get_file_sha256(file_path) == expected_sha256
+
+    @staticmethod
+    def check_is_atty() -> bool:
+        try:
+            is_interactive = sys.stdout.isatty()
+        except Exception:
+            return False
+        return is_interactive
 
 
 class DownloadFileException(Exception):
