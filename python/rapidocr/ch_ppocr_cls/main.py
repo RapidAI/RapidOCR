@@ -64,12 +64,11 @@ class TextClassifier:
         for beg_img_no in range(0, img_num, batch_num):
             end_img_no = min(img_num, beg_img_no + batch_num)
 
-            norm_img_batch = []
-            for ino in range(beg_img_no, end_img_no):
-                norm_img = self.resize_norm_img(img_list[indices[ino]])
-                norm_img = norm_img[np.newaxis, :]
-                norm_img_batch.append(norm_img)
-            norm_img_batch = np.concatenate(norm_img_batch).astype(np.float32)
+            norm_img_batch = np.empty(
+                (end_img_no - beg_img_no, *self.cls_image_shape), dtype=np.float32
+            )
+            for batch_idx, img_idx in enumerate(indices[beg_img_no:end_img_no]):
+                norm_img_batch[batch_idx] = self.resize_norm_img(img_list[img_idx])
 
             prob_out = self.session(norm_img_batch)
             cls_result = self.postprocess_op(prob_out)
