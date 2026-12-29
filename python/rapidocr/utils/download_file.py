@@ -35,7 +35,6 @@ class DownloadFile:
 
         logger = input_params.logger
         cls._ensure_parent_dir_exists(save_path)
-
         if cls._should_skip_download(save_path, input_params.sha256, logger):
             return
 
@@ -74,7 +73,7 @@ class DownloadFile:
             return False
 
         if expected_sha256 is None:
-            logger.info("File exists (no SHA256 provided): %s", path)
+            logger.info("File exists (no checksum verification): %s", path)
             return True
 
         if cls.check_file_sha256(path, expected_sha256):
@@ -82,26 +81,26 @@ class DownloadFile:
                 logger.info("File exists and is valid: %s", path)
             return True
 
-        logger.warning("File exists but is invalid, will re-download: %s", path)
+        logger.warning("File exists but is invalid, redownloading: %s", path)
         return False
 
     @classmethod
     def _make_http_request(cls, url: str, logger: logging.Logger) -> requests.Response:
-        logger.info("Initiating download from: %s", url)
+        logger.info("Initiating download: %s", url)
         try:
             response = requests.get(url, stream=True, timeout=cls.REQUEST_TIMEOUT)
-            response.raise_for_status()  # Raises HTTPError for bad responses
+            response.raise_for_status()  # Raises HTTPError for 4XX/5XX
             return response
-        except Exception as e:
-            logger.error("Failed to download file from %s: %s", url, e)
-            raise
+        except requests.RequestException as e:
+            logger.error("Download failed: %s", url)
+            raise DownloadFileException(f"Failed to download {url}") from e
 
     @classmethod
     def _save_response_with_progress(
         cls, response: requests.Response, save_path: Path, logger: logging.Logger
     ) -> None:
         total_size = int(response.headers.get("content-length", 0))
-        logger.info("Download size: %.2f MB", total_size / 1024 / 1024)
+        logger.info("Download size: %.2fMB", total_size / 1024 / 1024)
 
         with tqdm(
             total=total_size,
@@ -115,14 +114,14 @@ class DownloadFile:
                     output_file.write(chunk)
 
     @staticmethod
-    def check_file_sha256(file_path: Union[str, Path], expected_sha256: str) -> bool:
-        return get_file_sha256(file_path) == expected_sha256
+    def check_file_sha256(file_path: Union[str, Path], gt_sha256: str) -> bool:
+        return get_file_sha256(file_path) == gt_sha256
 
     @staticmethod
     def check_is_atty() -> bool:
         try:
-            is_interactive = sys.stdout.isatty()
-        except Exception:
+            is_interactive = sys.stderr.isatty()
+        except AttributeError:
             return False
         return is_interactive
 
