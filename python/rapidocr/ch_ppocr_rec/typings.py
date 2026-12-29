@@ -35,9 +35,9 @@ class TextRecInput:
 @dataclass
 class TextRecOutput:
     imgs: Optional[List[np.ndarray]] = None
-    txts: Optional[Tuple[str]] = None
+    txts: Optional[Tuple[str, ...]] = None
     scores: List[float] = field(default_factory=lambda: [1.0])
-    word_results: Tuple[Tuple[str, float, Optional[List[List[int]]]]] = (
+    word_results: Tuple[Tuple[str, float, Optional[List[List[int]]]], ...] = (
         ("", 1.0, None),
     )
     elapse: Optional[float] = None
@@ -49,7 +49,7 @@ class TextRecOutput:
         return len(self.txts)
 
     def vis(self, save_path: Optional[Union[str, Path]] = None) -> Optional[np.ndarray]:
-        if self.imgs is None or self.txts is None:
+        if self.imgs is None or not self.txts:
             logger.warning("No image or txts to visualize.")
             return None
 

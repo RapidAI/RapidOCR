@@ -9,6 +9,7 @@ import pytest
 root_dir = Path(__file__).resolve().parent.parent
 
 from rapidocr import RapidOCR
+from rapidocr.ch_ppocr_rec import TextRecOutput
 
 tests_dir = root_dir / "tests" / "test_files"
 img_path = tests_dir / "ch_en_num.jpg"
@@ -37,6 +38,20 @@ def test_only_rec(engine):
     result = engine(img_path, use_det=False, use_cls=False, use_rec=True)
     assert len(result) == 1
     assert result.txts[0] == "韩国小馆"
+
+
+def test_recognize_txt_empty_batch(engine):
+    result = engine.recognize_txt([])
+
+    assert isinstance(result, TextRecOutput)
+    assert len(result) == 0
+    assert result.imgs == []
+    assert result.txts == ()
+    assert result.scores == []
+    assert result.word_results == ()
+    assert result.elapse == 0.0
+    assert result.vis() is None
+    assert engine.text_rec is None
 
 
 def test_det_rec(engine):
