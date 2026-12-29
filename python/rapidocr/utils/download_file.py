@@ -2,6 +2,7 @@
 # @Author: SWHL
 # @Contact: liekkaskono@163.com
 import logging
+import os
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -38,7 +39,27 @@ class DownloadFile:
             return
 
         response = cls._make_http_request(input_params.file_url, logger)
-        cls._save_response_with_progress(response, save_path, logger)
+        # Download to a temporary file first so an interrupted or corrupt
+        # download never leaves a partial file at save_path, where a later
+        # run would mistake it for a complete download.
+        tmp_path = save_path.with_name(f".{save_path.name}.part")
+        try:
+            cls._save_response_with_progress(response, tmp_path, logger)
+            if input_params.sha256 is not None and not cls.check_file_sha256(
+                tmp_path, input_params.sha256
+            ):
+                raise DownloadFileException(
+                    f"SHA256 mismatch for {input_params.file_url}: "
+                    f"expected {input_params.sha256}, "
+                    f"got {get_file_sha256(tmp_path)}"
+                )
+            os.replace(tmp_path, save_path)
+            logger.info("Successfully saved to: %s", save_path)
+        except BaseException:
+            tmp_path.unlink(missing_ok=True)
+            raise
+        finally:
+            response.close()
 
     @staticmethod
     def _ensure_parent_dir_exists(path: Path):
@@ -91,8 +112,6 @@ class DownloadFile:
                 for chunk in response.iter_content(chunk_size=cls.BLOCK_SIZE):
                     progress_bar.update(len(chunk))
                     output_file.write(chunk)
-
-        logger.info("Successfully saved to: %s", save_path)
 
     @staticmethod
     def check_file_sha256(file_path: Union[str, Path], gt_sha256: str) -> bool:
