@@ -227,37 +227,25 @@ class DBPostProcess:
 
     @staticmethod
     def box_score_fast(bitmap: np.ndarray, _box: np.ndarray) -> float:
-        h, w = bitmap.shape[:2]
-        box = _box.copy()
-        xmin = np.clip(np.floor(box[:, 0].min()).astype(np.int32), 0, w - 1)
-        xmax = np.clip(np.ceil(box[:, 0].max()).astype(np.int32), 0, w - 1)
-        ymin = np.clip(np.floor(box[:, 1].min()).astype(np.int32), 0, h - 1)
-        ymax = np.clip(np.ceil(box[:, 1].max()).astype(np.int32), 0, h - 1)
-
-        mask = np.zeros((ymax - ymin + 1, xmax - xmin + 1), dtype=np.uint8)
-        box[:, 0] = box[:, 0] - xmin
-        box[:, 1] = box[:, 1] - ymin
-        cv2.fillPoly(mask, box.reshape(1, -1, 2).astype(np.int32), 1)
-        return cv2.mean(bitmap[ymin : ymax + 1, xmin : xmax + 1], mask)[0]
+        return DBPostProcess._polygon_score(bitmap, _box)
 
     def box_score_slow(self, bitmap: np.ndarray, contour: np.ndarray) -> float:
-        """use polyon mean score as the mean score"""
+        return self._polygon_score(bitmap, contour)
+
+    @staticmethod
+    def _polygon_score(bitmap: np.ndarray, points: np.ndarray) -> float:
         h, w = bitmap.shape[:2]
-        contour = contour.copy()
-        contour = np.reshape(contour, (-1, 2))
+        polygon = np.ascontiguousarray(points.reshape(-1, 2), dtype=np.int32)
+        x, y, width, height = cv2.boundingRect(polygon)
+        left, top = max(0, x), max(0, y)
+        right, bottom = min(w, x + width), min(h, y + height)
+        if left >= right or top >= bottom:
+            return 0.0
 
-        xmin = np.clip(np.min(contour[:, 0]), 0, w - 1)
-        xmax = np.clip(np.max(contour[:, 0]), 0, w - 1)
-        ymin = np.clip(np.min(contour[:, 1]), 0, h - 1)
-        ymax = np.clip(np.max(contour[:, 1]), 0, h - 1)
-
-        mask = np.zeros((ymax - ymin + 1, xmax - xmin + 1), dtype=np.uint8)
-
-        contour[:, 0] = contour[:, 0] - xmin
-        contour[:, 1] = contour[:, 1] - ymin
-
-        cv2.fillPoly(mask, contour.reshape(1, -1, 2).astype(np.int32), 1)
-        return cv2.mean(bitmap[ymin : ymax + 1, xmin : xmax + 1], mask)[0]
+        # Rasterize in the clipped ROI without translating a copy of the vertices.
+        mask = np.zeros((bottom - top, right - left), dtype=np.uint8)
+        cv2.fillPoly(mask, [polygon], 1, offset=(-left, -top))
+        return cv2.mean(bitmap[top:bottom, left:right], mask)[0]
 
     def unclip(self, box: np.ndarray) -> np.ndarray:
         unclip_ratio = self.unclip_ratio
