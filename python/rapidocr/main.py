@@ -395,6 +395,11 @@ class RapidOCR:
         return cls_res.img_list, cls_res
 
     def recognize_txt(self, img: List[np.ndarray]) -> TextRecOutput:
+        if len(img) == 0:
+            return TextRecOutput(
+                imgs=[], txts=(), scores=[], word_results=(), elapse=0.0
+            )
+
         rec_model = self._load_rec_model()
         rec_input = TextRecInput(img=img, return_word_box=self.return_word_box)
 
