@@ -4,7 +4,7 @@
 import math
 import random
 import re
-from functools import lru_cache
+from functools import lru_cache, partial
 from pathlib import Path
 from typing import List, Optional, Sequence, Tuple, Union
 
@@ -209,14 +209,16 @@ class VisRes:
         img_left = image.copy()
         img_right = Image.new("RGB", (w, h), (255, 255, 255))
 
-        random.seed(0)
+        get_color = self.get_random_color
+        if get_color is VisRes.get_random_color:
+            get_color = partial(get_color, random.Random(0))
         draw_left = ImageDraw.Draw(img_left)
         draw_right = ImageDraw.Draw(img_right)
         for idx, (box, txt) in enumerate(zip(dt_boxes, txts)):
             if scores is not None and float(scores[idx]) < self.text_score:
                 continue
 
-            color = self.get_random_color()
+            color = get_color()
 
             box_list = np.array(box).reshape(8).tolist()
             draw_left.polygon(box_list, fill=color)
@@ -289,11 +291,12 @@ class VisRes:
         draw.text([box[0][0], box[0][1]], txt, fill=(0, 0, 0), font=font)
 
     @staticmethod
-    def get_random_color() -> Tuple[int, int, int]:
+    def get_random_color(rng: Optional[random.Random] = None) -> Tuple[int, int, int]:
+        randint = rng.randint if rng is not None else random.randint
         return (
-            random.randint(0, 255),
-            random.randint(0, 255),
-            random.randint(0, 255),
+            randint(0, 255),
+            randint(0, 255),
+            randint(0, 255),
         )
 
     @staticmethod
