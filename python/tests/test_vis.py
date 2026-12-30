@@ -1,8 +1,10 @@
 # -*- encoding: utf-8 -*-
 # @Author: SWHL
 # @Contact: liekkaskono@163.com
+import random
 from pathlib import Path
 
+import numpy as np
 import pytest
 from PIL import Image, ImageDraw, ImageOps
 
@@ -19,6 +21,38 @@ img_path = tests_dir / "ch_en_num.jpg"
 def engine():
     engine = RapidOCR()
     return engine
+
+
+def test_ocr_overlay_preserves_random_state(monkeypatch):
+    renderer = vis_res.VisRes()
+    monkeypatch.setattr(renderer, "draw_line", lambda *args: None)
+    image = np.zeros((40, 100, 3), dtype=np.uint8)
+    boxes = np.array([[[4, 4], [94, 4], [94, 24], [4, 24]]])
+
+    state = random.getstate()
+    try:
+        first = renderer.draw_ocr_box_txt(image, boxes, ["doc"])
+        assert random.getstate() == state
+        random.random()
+        second = renderer.draw_ocr_box_txt(image, boxes, ["doc"])
+        np.testing.assert_array_equal(first, second)
+    finally:
+        random.setstate(state)
+
+
+def test_ocr_overlay_uses_custom_colors(monkeypatch):
+    class CustomRenderer(vis_res.VisRes):
+        @staticmethod
+        def get_random_color():
+            return (20, 30, 40)
+
+    renderer = CustomRenderer()
+    monkeypatch.setattr(renderer, "draw_line", lambda *args: None)
+    image = np.zeros((40, 100, 3), dtype=np.uint8)
+    boxes = np.array([[[4, 4], [94, 4], [94, 24], [4, 24]]])
+
+    overlay = renderer.draw_ocr_box_txt(image, boxes, ["doc"])
+    np.testing.assert_array_equal(overlay[4, 104], [20, 30, 40])
 
 
 def test_vis_only_det(engine):
