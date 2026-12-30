@@ -7,6 +7,7 @@ from typing import Any, Dict, List, Optional, Tuple, Union
 import numpy as np
 
 from .log import logger
+from .spatial import ToSpatialMetadata
 from .to_json import ToJSON
 from .to_markdown import ToMarkdown
 from .utils import save_img
@@ -42,6 +43,21 @@ class RapidOCROutput:
 
     def to_markdown(self) -> str:
         return ToMarkdown.to(self.boxes, self.txts)
+
+    def to_spatial_metadata(self, scale: int = 1000) -> Optional[Dict[str, Any]]:
+        if any(v is None for v in (self.boxes, self.txts, self.scores)):
+            logger.warning("The identified content is empty.")
+            return None
+
+        img_shape = self.img.shape[:2] if self.img is not None else None
+        return ToSpatialMetadata.to(
+            boxes=self.boxes,
+            txts=self.txts,
+            scores=self.scores,
+            img_shape=img_shape,
+            word_results=self.word_results,
+            scale=scale,
+        )
 
     def vis(self, save_path: Optional[str] = None) -> Optional[np.ndarray]:
         if self.img is None or self.boxes is None:
