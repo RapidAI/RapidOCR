@@ -128,11 +128,16 @@ class LoadImage:
             img = img.convert("L")
             return np.array(img)
 
-        # The raw arrays of these modes hold palette indices or ink values,
-        # not the colours later steps expect.
+        # The raw arrays of these modes hold palette indices, ink values,
+        # padding bytes, premultiplied alpha, or non-RGB colour spaces,
+        # not the pixels later steps expect.
         if img.mode == "P":
             img = img.convert("RGBA" if "transparency" in img.info else "RGB")
-        elif img.mode == "CMYK":
+        elif img.mode in ("PA", "RGBa"):
+            img = img.convert("RGBA")
+        elif img.mode == "La":
+            img = img.convert("LA")
+        elif img.mode in ("CMYK", "RGBX", "YCbCr", "HSV"):
             img = img.convert("RGB")
         return np.array(img)
 

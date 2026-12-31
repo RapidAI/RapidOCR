@@ -428,6 +428,79 @@ def test_cmyk_img_loads_as_bgr(tmp_path, input_type):
     np.testing.assert_array_equal(result, expected)
 
 
+@pytest.mark.parametrize("input_type", ["path", "bytes", "pil"])
+def test_pa_img_loads_palette_colors_with_alpha(tmp_path, input_type):
+    palette_img = Image.new("P", (3, 1))
+    palette_img.putpalette([200, 30, 10, 0, 0, 0, 255, 255, 255])
+    palette_img.putdata([0, 1, 2])
+    img = palette_img.convert("PA")
+    img.putalpha(Image.fromarray(np.array([[255, 255, 0]], dtype=np.uint8)))
+    path = tmp_path / "palette_alpha.tif"
+    img.save(path)
+    inputs = {"path": path, "bytes": path.read_bytes(), "pil": img}
+
+    loader = LoadImage()
+    result = loader(inputs[input_type])
+    expected = loader(img.convert("RGBA"))
+
+    np.testing.assert_array_equal(result, expected)
+    np.testing.assert_array_equal(result[0, 0], np.array([10, 30, 200], dtype=np.uint8))
+
+
+@pytest.mark.parametrize("input_type", ["path", "bytes", "pil"])
+def test_ycbcr_img_loads_as_bgr(tmp_path, input_type):
+    rgb = Image.fromarray(
+        np.array([[[200, 30, 10], [20, 180, 40], [10, 40, 220]]], dtype=np.uint8),
+        mode="RGB",
+    )
+    img = rgb.convert("YCbCr")
+    path = tmp_path / "ycbcr.tif"
+    img.save(path)
+    inputs = {"path": path, "bytes": path.read_bytes(), "pil": img}
+
+    loader = LoadImage()
+    result = loader(inputs[input_type])
+    expected = loader(img.convert("RGB"))
+
+    np.testing.assert_array_equal(result, expected)
+
+
+def test_rgbx_ignores_padding_channel():
+    rgb = np.array([[[200, 30, 10], [20, 180, 40]]], dtype=np.uint8)
+    rgbx = np.dstack([rgb, np.zeros((1, 2), dtype=np.uint8)])
+    img = Image.fromarray(rgbx, mode="RGBX")
+
+    result = LoadImage()(img)
+
+    expected = np.array([[[10, 30, 200], [40, 180, 20]]], dtype=np.uint8)
+    np.testing.assert_array_equal(result, expected)
+
+
+def test_hsv_img_loads_as_bgr():
+    rgb = Image.fromarray(
+        np.array([[[200, 30, 10], [20, 180, 40], [10, 40, 220]]], dtype=np.uint8),
+        mode="RGB",
+    )
+    img = rgb.convert("HSV")
+
+    loader = LoadImage()
+    np.testing.assert_array_equal(loader(img), loader(img.convert("RGB")))
+
+
+@pytest.mark.parametrize("mode,target", [("RGBa", "RGBA"), ("La", "LA")])
+def test_premultiplied_alpha_imgs_load_as_straight_alpha(mode, target):
+    if mode == "RGBa":
+        base = Image.new("RGBA", (2, 1))
+        base.putdata([(200, 100, 50, 128), (40, 40, 40, 255)])
+    else:
+        base = Image.new("LA", (2, 1))
+        base.putdata([(200, 128), (40, 255)])
+    img = base.convert(mode)
+
+    loader = LoadImage()
+    np.testing.assert_array_equal(loader(img), loader(img.convert(target)))
+
+
 def test_palette_img(engine, tmp_path):
     gray = cv2.imread(str(test_dir / "en.jpg"), cv2.IMREAD_GRAYSCALE)
     img = Image.new("P", (gray.shape[1], gray.shape[0]))
