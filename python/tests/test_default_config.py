@@ -7,6 +7,7 @@ from types import SimpleNamespace
 import pytest
 from rapidocr import RapidOCR
 from rapidocr.inference_engine.base import FileInfo, InferSession
+from rapidocr.inference_engine.onnxruntime import OrtInferSession
 from rapidocr.utils.parse_parameters import ParseParams
 from rapidocr.utils.typings import (
     EngineType,
@@ -68,6 +69,7 @@ def test_default_onnxruntime_engine_config(default_cfg):
     assert cfg.intra_op_num_threads == -1
     assert cfg.inter_op_num_threads == -1
     assert cfg.enable_cpu_mem_arena is False
+    assert cfg.session_config == {}
     assert cfg.cpu_ep_cfg.arena_extend_strategy == "kSameAsRequested"
     assert cfg.use_cuda is False
     assert cfg.cuda_ep_cfg.device_id == 0
@@ -86,6 +88,47 @@ def test_default_onnxruntime_engine_config(default_cfg):
     assert cfg.coreml_ep_cfg.ModelFormat == "MLProgram"
     assert cfg.coreml_ep_cfg.MLComputeUnits == "ALL"
     assert cfg.coreml_ep_cfg.ModelCacheDirectory == "/tmp/RapidOCR"
+
+
+def test_onnxruntime_session_config_reaches_session():
+    entries = {
+        "session.set_denormal_as_zero": "1",
+        "session.intra_op.allow_spinning": "0",
+    }
+    engine = RapidOCR(params={"EngineConfig.onnxruntime.session_config": entries})
+
+    sess_opt = engine._load_det_model().session.session.get_session_options()
+    for key, value in entries.items():
+        assert sess_opt.get_session_config_entry(key) == value
+
+
+@pytest.mark.parametrize("omit_key", [True, False])
+def test_onnxruntime_session_config_is_optional(default_cfg, omit_key):
+    cfg = default_cfg.EngineConfig.onnxruntime
+    if omit_key:
+        del cfg.session_config
+    else:
+        cfg.session_config = None
+
+    sess_opt = OrtInferSession._init_sess_opts(cfg)
+    with pytest.raises(RuntimeError, match="session.intra_op.allow_spinning"):
+        sess_opt.get_session_config_entry("session.intra_op.allow_spinning")
+
+
+@pytest.mark.parametrize(
+    "params",
+    [
+        {"session_config": {"session.set_denormal_as_zero": 1}},
+        # A dotted path is split into nested maps, so it never names an entry.
+        {"session_config.session.set_denormal_as_zero": "1"},
+    ],
+)
+def test_onnxruntime_session_config_rejects_non_string_values(default_cfg, params):
+    params = {f"EngineConfig.onnxruntime.{k}": v for k, v in params.items()}
+    cfg = ParseParams.update_batch(default_cfg, params)
+
+    with pytest.raises(TypeError, match="add_session_config_entry"):
+        OrtInferSession._init_sess_opts(cfg.EngineConfig.onnxruntime)
 
 
 def test_default_openvino_engine_config(default_cfg):

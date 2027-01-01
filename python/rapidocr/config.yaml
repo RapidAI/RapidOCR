@@ -26,6 +26,7 @@ EngineConfig:
         intra_op_num_threads: -1
         inter_op_num_threads: -1
         enable_cpu_mem_arena: false
+        session_config: {} # extra session config entries, string values only, e.g. {"session.intra_op.allow_spinning": "0"}
 
         cpu_ep_cfg:
             arena_extend_strategy: "kSameAsRequested"
