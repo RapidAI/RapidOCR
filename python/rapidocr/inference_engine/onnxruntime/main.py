@@ -90,6 +90,9 @@ class OrtInferSession(InferSession):
         if inter_op_num_threads != -1 and 1 <= inter_op_num_threads <= cpu_nums:
             sess_opt.inter_op_num_threads = inter_op_num_threads
 
+        for key, value in (cfg.get("session_config") or {}).items():
+            sess_opt.add_session_config_entry(key, value)
+
         return sess_opt
 
     def __call__(self, input_content: np.ndarray) -> np.ndarray:
